@@ -178,7 +178,7 @@ const OnlineUI = (() => {
 #onl .lgstats.m .lglv{margin-right:auto}#onl .lgstats.m::after{content:'';margin-left:auto}#onl .cslot.lgn.lock img{filter:grayscale(1) brightness(.6)}
 #onl .lgfit{width:min(430px,96vw);max-height:97vh;overflow-y:auto}#onl .lgfit .idet{width:100%;gap:4px}
 #onl .lgblist{width:100%;display:flex;flex-direction:column;gap:3px}#onl .lgbr{display:grid;grid-template-columns:70px 52px minmax(0,1fr) 104px;align-items:center;gap:6px;padding:2px 8px;min-height:30px;border-radius:7px;background:rgba(22,11,3,.82);font:700 13px var(--body,sans-serif);color:#fff2da;text-align:left}
-#onl .lgbr em{font-style:normal;color:#7dff9a;font-size:15px}#onl .lgbr small{color:#cdb98f;font-size:11px;text-align:right}#onl .lgbr.on{border:1px solid #ffd34a}#onl .lgbr .wbtn{padding:4px 6px;font-size:12px;text-align:center}#onl .lgbr .lgon{color:#7dff9a;text-align:center}#onl .lgbr .lgoff{color:#8d8270;text-align:center}
+#onl .lgbr em{font-style:normal;color:#7dff9a;font-size:15px}#onl .lgbr small{color:#cdb98f;font-size:11px;text-align:right}#onl .lgbr.on{border:1px solid #ffd34a}#onl .lgbr .wbtn{padding:4px 6px;font-size:12px;text-align:center}#onl .lgbr .lgon{color:#7dff9a;text-align:center}#onl .lgbr .lgoff{color:#8d8270;text-align:center}#onl .lgbr .wbtn.poor{filter:grayscale(1) brightness(.75)}
 #onl .lgprog{position:relative;width:100%;height:18px;border-radius:9px;background:#17171d;overflow:hidden;border:1px solid #e0a53a}#onl .lgprog i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#5be37a,#2a8f45)}#onl .lgprog span{position:relative;display:block;text-align:center;font:700 12px/18px var(--body,sans-serif);color:#fff;text-shadow:0 1px 2px #000}
 #onl .lgqk{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}#onl .lgqk .wbtn{padding:4px 10px;font-size:12px}
 #onl .hof .wiv .hlv{flex:none;font:700 13px var(--body,sans-serif);font-style:normal;min-width:0;padding:2px 8px;border-radius:7px;color:#4a1f06;background:linear-gradient(#ffe27a,#e0a53a)}
@@ -1055,13 +1055,15 @@ const OnlineUI = (() => {
           if (mineLv >= lv) act_ = h('span', { class: 'lgon' }, '✓ Active');
           else if (lgLv < lv) act_ = h('span', { class: 'lgoff' }, '🔒 ' + fmtL(cost));
           else if (lv !== mineLv + 1) act_ = h('span', { class: 'lgoff' }, fmtL(cost));
-          else if (ask === lv) act_ = h('div', { class: 'wbtn' + (have < cost ? ' off' : ''), onclick: async () => {
-            beep(); if (have < cost) return void toastMsg('You need ' + fmtL(cost - have) + ' more contribution.'); if (busy) return; busy = true;
-            try { const j = await lapi('bonus', { level: lv }); m.bonus = j.bonus; m.contrib = j.contrib; if (data && data.mine) { data.mine.bonus = j.bonus; data.mine.contrib = j.contrib; } if (myLg) myLg.bonus = j.bonus; ask = 0; toastMsg('Armory Bonus +' + j.bonus * 10 + '% is active!'); }
+          else if (ask === lv && have >= cost) act_ = h('div', { class: 'wbtn', onclick: async () => {
+            beep(); if (busy) return; busy = true;
+            try { const j = await lapi('bonus', { level: lv }); m.bonus = j.bonus; m.contrib = j.contrib; if (data && data.mine) { data.mine.bonus = j.bonus; data.mine.contrib = j.contrib; } if (myLg) myLg.bonus = j.bonus; ask = 0; toastMsg('Armory Bonus +' + j.bonus * 10 + '% is active! -' + fmtL(cost) + ' contribution'); }
             catch (e) { busy = false; if (e.status === 401) return expired(); return void toastMsg(e.message || 'Could not contribute.'); }
             busy = false; render(); draw(); load();
           } }, 'Contribute');
-          else act_ = h('div', { class: 'wbtn amt', onclick: () => { beep(); ask = lv; render(); } }, fmtL(cost));
+          else act_ = h('div', { class: 'wbtn amt' + (have < cost ? ' poor' : ''), onclick: () => {
+            beep(); if (have < cost) return void toastMsg('Not enough contribution. You have ' + fmtL(have) + ', you need ' + fmtL(cost) + '.');   // not allowed: no Contribute button
+            ask = lv; render(); } }, fmtL(cost));
           return h('div', { class: 'lgbr' + (mineLv >= lv ? ' on' : '') }, h('b', null, 'LEVEL ' + lv), h('em', null, '+' + lv * 10 + '%'), h('small', null, 'Contribution'), act_);
         });
         body.replaceChildren(h('div', { class: 'in' }, 'Armory Bonus'), h('p', null, 'Extra success chance when you upgrade items in the Armory (Forge).'),
