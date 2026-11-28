@@ -372,6 +372,9 @@ const STONE_RATE = [
   [ 0.1,   0.1,  0.1,      0.2,  1   ],   // +12
 ];
 const upRate = (L, t = 1) => (STONE_RATE[L] || [])[t - 1] || 0;   // L = the level the item has now, t = stone 1..5
+// LEAGUE BONUS (online): +10% per level you activated in your league. It boosts the stone chance the same way an amulet does: success = stones x (1 + (league % + amulet %) / 100).
+const leagueBonusPct = () => { try { return window.OnlineLeague ? window.OnlineLeague.pct() : 0; } catch (e) { return 0; } };
+const forgeChance = (stones, amuletPct = 0) => Math.min(100, Math.round(stones * (1 + (leagueBonusPct() + amuletPct) / 100) * 10) / 10);
 // ===== CHARACTER LEVEL + ATTRIBUTES =====
 // Your robot levels up from 1 to LVL_MAX by playing (XP from matches and Adventure stages). EVERY level gives +PTS_PER_LVL to each attribute.
 // vit: +5 health each | dex: +2 health and +1 defense each (Defense / (Defense + 600) = % less damage, max 2000 counted) | agi: +0.25% crit damage and +1 damage each | luk: +0.15% crit chance each. Gear adds to the same attributes.
@@ -509,7 +512,7 @@ const Profile = {
     const it = itemById(id), L = this.lvl(id); if (!it || it.potion || L >= UP_MAX || !this.data.owned.includes(id)) return;
     const cost = UP_COST[L], st = this.stoneSel || 1, sn = STONE_TYPES[st - 1].n;
     if (!Stones.spend(cost, st)) { Snd.play('dud'); this.msg = { ok: false, t: `Not enough ${sn}s. You need ${cost}.` }; return; }
-    if (Math.random() * 100 < upRate(L, st)) { this.data.up[id] = L + 1; Snd.play('win'); this.msg = { ok: true, t: `Success! ${it.name} is now +${L + 1}.` }; }
+    if (Math.random() * 100 < forgeChance(upRate(L, st))) { this.data.up[id] = L + 1; Snd.play('win'); this.msg = { ok: true, t: `Success! ${it.name} is now +${L + 1}.` }; }
     else { Snd.play('dud'); this.msg = { ok: false, t: `Failed. The stones crumbled and ${it.name} stays at +${L}.` }; }
     this.save();
   },

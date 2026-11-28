@@ -158,7 +158,7 @@ const OnlineUI = (() => {
 #onl .lgfoot{flex:none;display:flex;gap:6px}
 #onl .lgfoot.n{flex-direction:row;align-items:center;justify-content:space-between}
 #onl .lgfoot.m{flex-direction:column;align-items:stretch}
-#onl .lgfoot.m .lgbtns{display:grid;grid-auto-flow:column;grid-template-rows:auto auto;justify-content:space-between;gap:5px 10px}
+#onl .lgfoot.m .lgbtns{display:grid;grid-template-columns:auto auto;justify-content:center;gap:5px 8px}#onl .lgfoot.m .lgbtns.own{grid-template-columns:auto auto auto}
 #onl .lgfoot .lgbtns .wbtn{text-align:center;white-space:nowrap;padding:6px 12px;font-size:clamp(13px,3.8vh,17px)}
 #onl .lgfoot.n .lgbtns .wbtn{padding:8px 16px;font-size:clamp(14px,4.4vh,20px)}
 #onl .lgfoot .lgib{justify-content:flex-start}
@@ -175,6 +175,13 @@ const OnlineUI = (() => {
 #onl .lgc{font:700 13px var(--body,sans-serif);color:#cdb98f;display:flex;gap:5px;align-items:center;justify-content:center;flex-wrap:wrap}#onl .lgc b{color:#ffd34a}
 #onl .lgchip{width:18px;height:18px;object-fit:contain}
 #onl .lgshop{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+#onl .lgstats.m .lglv{margin-right:auto}#onl .lgstats.m::after{content:'';margin-left:auto}#onl .cslot.lgn.lock img{filter:grayscale(1) brightness(.6)}
+#onl .lgfit{width:min(430px,96vw);max-height:97vh;overflow-y:auto}#onl .lgfit .idet{width:100%;gap:4px}
+#onl .lgblist{width:100%;display:flex;flex-direction:column;gap:3px}#onl .lgbr{display:grid;grid-template-columns:70px 52px minmax(0,1fr) 104px;align-items:center;gap:6px;padding:2px 8px;min-height:30px;border-radius:7px;background:rgba(22,11,3,.82);font:700 13px var(--body,sans-serif);color:#fff2da;text-align:left}
+#onl .lgbr em{font-style:normal;color:#7dff9a;font-size:15px}#onl .lgbr small{color:#cdb98f;font-size:11px;text-align:right}#onl .lgbr.on{border:1px solid #ffd34a}#onl .lgbr .wbtn{padding:4px 6px;font-size:12px;text-align:center}#onl .lgbr .lgon{color:#7dff9a;text-align:center}#onl .lgbr .lgoff{color:#8d8270;text-align:center}
+#onl .lgprog{position:relative;width:100%;height:18px;border-radius:9px;background:#17171d;overflow:hidden;border:1px solid #e0a53a}#onl .lgprog i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#5be37a,#2a8f45)}#onl .lgprog span{position:relative;display:block;text-align:center;font:700 12px/18px var(--body,sans-serif);color:#fff;text-shadow:0 1px 2px #000}
+#onl .lgqk{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}#onl .lgqk .wbtn{padding:4px 10px;font-size:12px}
+#onl .hof .wiv .hlv{flex:none;font:700 13px var(--body,sans-serif);font-style:normal;min-width:0;padding:2px 8px;border-radius:7px;color:#4a1f06;background:linear-gradient(#ffe27a,#e0a53a)}
 #onl .cslot.lgn{width:78px;height:92px;padding:8px 2px 2px}#onl .lgn b{font-size:10px;white-space:normal;text-align:center;line-height:1.1}#onl .lgn .cost{font:700 10px var(--body,sans-serif);color:#ffd34a}
 #onl .cslot.tap{cursor:pointer}#onl .cslot.tap:active{filter:brightness(1.3)}
 #onl .idet{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
@@ -356,6 +363,7 @@ const OnlineUI = (() => {
   const chatLog = [], chatDraws = [], pmLog = [];
   const leagueLog = []; let myLg = null;   // my league chat + which league I am in ({ id, name } or null), both come with the live poll
   let pmSince = 0, chatTab = 'all', pmPeer = null, pmUnread = false, friendList = [];   // chat tab: 'all' | 'league' | 'private'; pmPeer = who your Private messages go to
+  window.OnlineLeague = { pct: () => (myLg ? Math.max(0, Math.min(5, myLg.bonus | 0)) * 10 : 0) };   // my League Bonus in %, used by the Forge (forge_server.js) and the Profile upgrade button
   const redrawChats = () => { for (let i = chatDraws.length - 1; i >= 0; i--) { if (!chatDraws[i].ok()) chatDraws.splice(i, 1); else chatDraws[i].draw(); } };
   const Live = (() => {
     let on = false, srv = 0, since = 0, lsince = 0, last = null, timer = null, inflight = false, eqSent = '', eqAt = 0;
@@ -882,10 +890,11 @@ const OnlineUI = (() => {
       let rows;
       if (list == null) rows = h('p', null, 'Loading...');
       else if (err) rows = h('p', null, err);
-      else if (!list.length) rows = h('p', null, tab === 'players' ? 'No players yet.' : 'No leagues yet. Leagues are coming soon.');
+      else if (!list.length) rows = h('p', null, tab === 'players' ? 'No players yet.' : 'No leagues yet.');
       else if (tab === 'players') rows = list.map(o => h('div', { class: 'wiv' + (o.id === meId ? ' me' : ''), onclick: () => { beep(); playerCard(o.id); } },
         h('em', { class: 'rk' + (o.rank <= 3 ? ' r' + o.rank : '') }, '#' + o.rank), h('img', { src: 'assets/robots/front/' + robotOf(o.robot).id + '.webp', alt: '' }), h('b', null, o.name, h('small', null, 'Lv ' + o.lv)), h('i', null, (o.power | 0).toLocaleString())));
-      else rows = list.map((o, i) => h('div', { class: 'wiv' }, h('em', { class: 'rk' + (i < 3 ? ' r' + (i + 1) : '') }, '#' + (i + 1)), h('div', { class: 'lg' }, '⚔'), h('b', null, o.name, h('small', null, (o.members | 0) + ' members')), h('i', null, (o.power | 0).toLocaleString())));
+      else rows = list.map((o, i) => { const lv = o.level | 0; return h('div', { class: 'wiv' }, h('em', { class: 'rk' + (i < 3 ? ' r' + (i + 1) : '') }, '#' + (i + 1)), h('div', { class: 'lg' }, '⚔'),
+        h('b', null, o.name, h('small', null, (o.members | 0) + ' members · ' + (lv ? '+' + lv * 10 + '% bonus, necklace 1' + (lv > 1 ? '-' + lv : '') : 'no benefits yet'))), h('em', { class: 'hlv' }, 'Lv ' + lv), h('i', null, (o.power | 0).toLocaleString())); });   // sorted by the server: highest league level first
       const lst = h('div', { class: 'wlst big hof' }, rows);
       const tabs = h('div', { class: 'watabs' }, h('div', { class: 'watb' + (tab === 'players' ? ' on' : ''), onclick: () => { beep(); tab = 'players'; if (!data.players) load('players'); draw(); } }, 'Top Player'),
         h('div', { class: 'watb' + (tab === 'leagues' ? ' on' : ''), onclick: () => { beep(); tab = 'leagues'; load('leagues'); draw(); } }, 'Top League'), h('div', { class: 'watb', onclick: () => { beep(); box.remove(); } }, 'X'));
@@ -898,6 +907,8 @@ const OnlineUI = (() => {
   // ---------- LEAGUE HOUSE: no league = list of leagues (tap one -> Apply) + Create League (100 chips) | in a league = members, message board, chat, League Shop (necklaces for contribution) ----------
   const lapi = (p, b) => api('/api/league/' + p, Object.assign({ server: session.player.server || curServer }, myInfo(), b || {}), session.token);
   const LG_MAX = 30, LG_COST = 100, LG_SHOP = [['neck_1', 300], ['neck_2', 500], ['neck_3', 900], ['neck_4', 1400], ['neck_5', 2000]];
+  const LG_LV_MAX = 5, LG_COIN = 10, LG_BONUS_COST = [500, 1000, 1500, 2000, 2500];   // same numbers as server.js (the server decides): 1 coin = 10 donation, contribution price of bonus level 1..5
+  const coinsNow = () => { try { return Coins.get(); } catch (e) { return 0; } };
   const chipsNow = () => { try { return Wallet.get(); } catch (e) { return 0; } };
   const fmtL = n => (n | 0).toLocaleString();
   function confirmPop(title, text, yes, fn) {
@@ -924,7 +935,8 @@ const OnlineUI = (() => {
     const close = () => { clearInterval(tm); if (box) box.remove(); };
     const load = async () => {
       try { data = await lapi('info'); err = ''; } catch (e) { if (e.status === 401) return expired(); err = e.message || 'Could not load the league.'; }
-      if (data && data.mine && (!myLg || myLg.id !== data.mine.id)) { myLg = { id: data.mine.id, name: data.mine.name }; leagueLog.length = 0; Live.nudge(); }
+      if (data && data.mine && (!myLg || myLg.id !== data.mine.id)) { myLg = { id: data.mine.id, name: data.mine.name, bonus: data.mine.bonus | 0 }; leagueLog.length = 0; Live.nudge(); }
+      else if (data && data.mine && myLg) myLg.bonus = data.mine.bonus | 0;
       if (data && !data.mine && myLg) { myLg = null; leagueLog.length = 0; }
       try { session.player.league = myLg ? myLg.id : null; } catch (e) { }
       if (box && box.isConnected) draw();
@@ -937,7 +949,9 @@ const OnlineUI = (() => {
     function draw() {
       const mine = data && data.mine, oldL = left.querySelector('.lglist'), sc = oldL ? oldL.scrollTop : 0;
       title.firstChild.textContent = mine ? mine.name : 'League House';
-      stats.replaceChildren(...(mine ? [pill('Members', mine.members.length + '/' + mine.max), pill('Power', fmtL(mine.power)), pill('My Contribution', fmtL(mine.contrib), 1)] : [pill('My Chips', fmtL(chipsNow())), pill('Create a league', LG_COST + ' chips')]));
+      const lvPill = mine ? pill('League Level', (mine.level | 0) + '/' + LG_LV_MAX, 1) : null; if (lvPill) lvPill.classList.add('lglv');
+      stats.className = 'lgstats' + (mine ? ' m' : '');
+      stats.replaceChildren(...(mine ? [lvPill, pill('Members', mine.members.length + '/' + mine.max), pill('Power', fmtL(mine.power)), pill('My Contribution', fmtL(mine.contrib), 1), pill('Donation', (mine.level | 0) >= LG_LV_MAX ? 'MAX' : fmtL(mine.donated) + '/' + fmtL(mine.need))] : [pill('My Chips', fmtL(chipsNow())), pill('Create a league', LG_COST + ' chips')]));
       let lst, bar = null, btns = [];
       if (!data) lst = h('p', null, err || 'Loading...');
       else if (mine) {
@@ -960,12 +974,14 @@ const OnlineUI = (() => {
       const LB = mine ? mine : (sel && data && data.leagues && data.leagues.find(x => x.id === sel));
       const board = h('div', { class: 'lgboard lgdark' }, h('div', { class: 'lgbh' }, 'Message Board'), h('div', { class: 'lgnote' }, LB ? (LB.notice || 'No message yet.') : 'Tap a league to read its message.'));
       if (mine) {
-        btns.push(h('div', { class: 'wbtn', onclick: () => { beep(); shopPop(); } }, 'League Shop'));
-        if (mine.owner) btns.push(h('div', { class: 'wbtn', onclick: () => { beep(); appsPop(); } }, 'Applications' + (mine.applicants && mine.applicants.length ? ' (' + mine.applicants.length + ')' : '')));
-        if (mine.owner) btns.push(h('div', { class: 'wbtn', onclick: () => { beep(); editPop(); } }, 'Edit Message'));
-        btns.push(h('div', { class: 'wbtn red', onclick: () => { beep(); confirmPop('Quit League?', 'You leave ' + mine.name + ' and lose your contribution.' + (mine.owner ? ' The member who joined first becomes the owner.' : ''), 'Quit', () => { sel = null; act(() => lapi('leave'), 'You left the league.'); }); } }, 'Quit League'));
+        const shopB = h('div', { class: 'wbtn', onclick: () => { beep(); shopPop(); } }, 'League Shop'), bonusB = h('div', { class: 'wbtn', onclick: () => { beep(); bonusPop(); } }, 'League Bonus');
+        const appB = mine.owner ? h('div', { class: 'wbtn', onclick: () => { beep(); appsPop(); } }, 'Applications' + (mine.applicants && mine.applicants.length ? ' (' + mine.applicants.length + ')' : '')) : null;
+        const editB = mine.owner ? h('div', { class: 'wbtn', onclick: () => { beep(); editPop(); } }, 'Edit Message') : null;
+        const quitB = h('div', { class: 'wbtn red', onclick: () => { beep(); confirmPop('Quit League?', 'You leave ' + mine.name + ' and lose your contribution AND your League Bonus. Joining again starts from zero.' + (mine.owner ? ' The member who joined first becomes the owner.' : ''), 'Quit', () => { sel = null; act(async () => { await lapi('leave'); if (myLg) myLg.bonus = 0; }, 'You left the league.'); }); } }, 'Quit League');
+        const upB = h('div', { class: 'wbtn', onclick: () => { beep(); levelPop(); } }, 'LVL UP League');
+        btns.push(...[shopB, bonusB, appB, quitB, upB, editB].filter(Boolean));   // 2 rows: Shop | Bonus (| Applications)  and  Quit | LVL UP (| Edit)
       } else btns.push(h('div', { class: 'wbtn', onclick: () => { beep(); createPop(); } }, 'Create League'));
-      right.replaceChildren(board); btnRow.replaceChildren(...btns); foot.className = 'lgfoot ' + (mine ? 'm' : 'n');
+      right.replaceChildren(board); btnRow.replaceChildren(...btns); btnRow.classList.toggle('own', !!(mine && mine.owner)); foot.className = 'lgfoot ' + (mine ? 'm' : 'n');
     }
     function editPop() {   // the owner writes the message here: the popup sits at the TOP, buttons above the text, so the phone keyboard never covers them
       if (!data || !data.mine) return; let p = null;
@@ -1007,11 +1023,12 @@ const OnlineUI = (() => {
     function shopPop() {
       syncRobot(); let p = null, pick = null; const body = h('div', { class: 'idet' });
       const have = () => (data && data.mine ? data.mine.contrib : 0), owned = id => { try { return Profile.copies(id) > 0; } catch (e) { return false; } };
+      const lgLv = () => (data && data.mine ? data.mine.level | 0 : 0), needLv = id => +id.split('_')[1];   // necklace N needs League Level N
       const render = () => {
         if (!pick) {
-          return body.replaceChildren(h('div', { class: 'in' }, 'League Shop'), h('small', null, 'Necklaces'), h('div', { class: 'lgc' }, 'Your contribution: ', h('b', null, fmtL(have()))),
-            h('div', { class: 'lgshop' }, LG_SHOP.map(([id, cost]) => { const it = itemById(id); return h('div', { class: 'cslot has tap lgn', style: '--rc:' + RARITY[it.rar].color, onclick: () => { beep(); pick = id; render(); } },
-              it.img ? h('img', { src: it.img, alt: '', draggable: 'false' }) : null, h('b', null, it.name), h('span', { class: 'cost' }, fmtL(cost) + (owned(id) ? ' ✓' : ''))); })),
+          return body.replaceChildren(h('div', { class: 'in' }, 'League Shop'), h('small', null, 'Necklaces · League Level ' + lgLv()), h('div', { class: 'lgc' }, 'Your contribution: ', h('b', null, fmtL(have()))),
+            h('div', { class: 'lgshop' }, LG_SHOP.map(([id, cost]) => { const it = itemById(id); return h('div', { class: 'cslot has tap lgn' + (lgLv() < needLv(id) ? ' lock' : ''), style: '--rc:' + RARITY[it.rar].color, onclick: () => { beep(); pick = id; render(); } },
+              it.img ? h('img', { src: it.img, alt: '', draggable: 'false' }) : null, h('b', null, it.name), h('span', { class: 'cost' }, lgLv() < needLv(id) ? '🔒 Lv ' + needLv(id) : fmtL(cost) + (owned(id) ? ' ✓' : ''))); })),
             h('p', null, 'Win Free Fights and League Fights to earn contribution.'), h('div', { class: 'wbtn', onclick: () => { beep(); p.remove(); } }, 'Close'));
         }
         const it = itemById(pick), cost = LG_SHOP.find(x => x[0] === pick)[1], own = owned(pick), can = have() >= cost;
@@ -1019,7 +1036,7 @@ const OnlineUI = (() => {
           h('div', { class: 'st' }, h('span', { class: 'pos' }, '+' + ((it.stats && it.stats.nhp) || 0) + '% of total Health'), h('span', { class: 'neg' }, 'Cannot be upgraded')), h('p', null, it.desc || ''),
           h('div', { class: 'lgc' }, 'Cost: ', h('b', null, fmtL(cost) + ' contribution'), '  (you have ' + fmtL(have()) + ')'),
           h('div', { style: 'display:flex;gap:8px' },
-            own ? h('div', { class: 'wbtn off' }, 'Already in your Bag') : can ? h('div', { class: 'wbtn', onclick: async () => {
+            own ? h('div', { class: 'wbtn off' }, 'Already in your Bag') : lgLv() < needLv(pick) ? h('div', { class: 'wbtn off' }, 'Needs League Level ' + needLv(pick)) : can ? h('div', { class: 'wbtn', onclick: async () => {
               beep(); if (busy) return; busy = true;
               try { const j = await lapi('buy', { item: pick }); Profile.data || Profile.load(); Profile.addCopy(pick); Profile.save(); if (data && data.mine) data.mine.contrib = j.contrib; toastMsg(it.name + ' is in your Bag!'); questEv('league_shop'); pick = null; busy = false; render(); draw(); load(); }
               catch (e) { busy = false; if (e.status === 401) return expired(); toastMsg(e.message || 'Could not buy.'); }
@@ -1027,6 +1044,63 @@ const OnlineUI = (() => {
             h('div', { class: 'wbtn red', onclick: () => { beep(); pick = null; render(); } }, 'Cancel')));
       };
       p = h('div', { class: 'pop wood', style: 'z-index:60', onclick: e => { if (e.target === p) p.remove(); } }, h('div', { class: 'wpnl lgw', style: 'width:min(400px,96vw)' }, body)); render(); t.append(p);
+    }
+    function bonusPop() {   // ARMORY BONUS: level N = +10N% Forge success, bought with contribution one level at a time; the league must be level N
+      if (!data || !data.mine) return; let p = null, ask = 0; const body = h('div', { class: 'idet' });
+      const render = () => {
+        const m = data && data.mine; if (!m) return p.remove();
+        const mineLv = m.bonus | 0, lgLv = m.level | 0, have = m.contrib | 0;
+        const rows = LG_BONUS_COST.map((cost, i) => {
+          const lv = i + 1; let act_;
+          if (mineLv >= lv) act_ = h('span', { class: 'lgon' }, '✓ Active');
+          else if (lgLv < lv) act_ = h('span', { class: 'lgoff' }, '🔒 ' + fmtL(cost));
+          else if (lv !== mineLv + 1) act_ = h('span', { class: 'lgoff' }, fmtL(cost));
+          else if (ask === lv) act_ = h('div', { class: 'wbtn' + (have < cost ? ' off' : ''), onclick: async () => {
+            beep(); if (have < cost) return void toastMsg('You need ' + fmtL(cost - have) + ' more contribution.'); if (busy) return; busy = true;
+            try { const j = await lapi('bonus', { level: lv }); m.bonus = j.bonus; m.contrib = j.contrib; if (data && data.mine) { data.mine.bonus = j.bonus; data.mine.contrib = j.contrib; } if (myLg) myLg.bonus = j.bonus; ask = 0; toastMsg('Armory Bonus +' + j.bonus * 10 + '% is active!'); }
+            catch (e) { busy = false; if (e.status === 401) return expired(); return void toastMsg(e.message || 'Could not contribute.'); }
+            busy = false; render(); draw(); load();
+          } }, 'Contribute');
+          else act_ = h('div', { class: 'wbtn amt', onclick: () => { beep(); ask = lv; render(); } }, fmtL(cost));
+          return h('div', { class: 'lgbr' + (mineLv >= lv ? ' on' : '') }, h('b', null, 'LEVEL ' + lv), h('em', null, '+' + lv * 10 + '%'), h('small', null, 'Contribution'), act_);
+        });
+        body.replaceChildren(h('div', { class: 'in' }, 'Armory Bonus'), h('p', null, 'Extra success chance when you upgrade items in the Armory (Forge).'),
+          h('div', { class: 'lgc' }, 'League Level: ', h('b', null, lgLv), ' · Your bonus: ', h('b', null, '+' + mineLv * 10 + '%'), ' · Contribution: ', h('b', null, fmtL(have))),
+          h('div', { class: 'lgblist' }, rows), h('p', null, 'League Level N unlocks bonus level N. Leaving the league removes your bonus.'),
+          h('div', { class: 'wbtn red', onclick: () => { beep(); p.remove(); } }, 'Close'));
+      };
+      p = h('div', { class: 'pop wood', style: 'z-index:60', onclick: e => { if (e.target === p) p.remove(); } }, h('div', { class: 'wpnl lgw lgfit' }, body)); render(); t.append(p);
+    }
+    function levelPop() {   // LVL UP LEAGUE: any member donates coins (1 coin = 10 donation). At the TOP of the screen so the phone keyboard never covers the buttons.
+      if (!data || !data.mine) return; let p = null; const body = h('div', { class: 'idet' });
+      const inp = noKeys(h('input', { class: 'lgin', type: 'number', inputmode: 'numeric', min: '1', placeholder: 'How many coins?' })), msg = h('p', { class: 'lgmsg' }), prev = h('div', { class: 'lgc' });
+      const left_ = () => { const m = data.mine; return (m.level | 0) >= LG_LV_MAX ? 0 : Math.ceil((m.need - m.donated) / LG_COIN); };   // coins still needed for the next level
+      const show = () => { const n = Math.max(0, Math.floor(+inp.value || 0)), use = Math.min(n, left_()); msg.textContent = ''; prev.replaceChildren(...(n ? [h('b', null, fmtL(use) + ' coins'), ' = ', h('b', null, fmtL(use * LG_COIN) + ' donation'), n > use ? ' (only this much is needed)' : ''] : ['1 coin = ' + LG_COIN + ' donation'])); };
+      inp.oninput = show;
+      const give = async () => {
+        beep(); const n = Math.floor(+inp.value || 0); if (n < 1) return void (msg.textContent = 'Type how many coins to donate.');
+        const use = Math.min(n, left_()); if (coinsNow() < use) return void (msg.textContent = 'You need ' + fmtL(use) + ' coins. You have ' + fmtL(coinsNow()) + '.');
+        if (busy) return; busy = true;
+        if (!Coins.spend(use)) { busy = false; return; }
+        try {
+          const j = await lapi('donate', { coins: use }); if (j.coins < use) Coins.add(use - j.coins);   // someone else donated first: the extra coins come back
+          if (data && data.mine) { data.mine.level = j.level; data.mine.donated = j.donated; data.mine.need = j.need; }
+          toastMsg(j.up ? 'League Level ' + j.level + '!' : 'You donated ' + fmtL(j.coins) + ' coins.'); inp.value = '';
+        } catch (e) { Coins.add(use); busy = false; if (e.status === 401) return expired(); return void (msg.textContent = e.message || 'Could not donate. Your coins are back.'); }
+        busy = false; render(); draw(); load();
+      };
+      const render = () => {
+        const m = data && data.mine; if (!m) return p.remove(); const lv = m.level | 0, max = lv >= LG_LV_MAX;
+        const quick = (label, v) => h('div', { class: 'wbtn', onclick: () => { beep(); inp.value = Math.min(v(), left_()); show(); } }, label);
+        body.replaceChildren(...[h('div', { class: 'in' }, max ? 'League Level ' + lv + ' (MAX)' : 'League Level ' + lv + ' → ' + (lv + 1)),
+          h('div', { class: 'lgprog' }, h('i', { style: 'width:' + (max ? 100 : Math.min(100, m.donated * 100 / m.need)) + '%' }), h('span', null, max ? 'MAX LEVEL' : fmtL(m.donated) + ' / ' + fmtL(m.need) + ' donation')),
+          h('div', { class: 'lgc' }, 'Your coins: ', h('b', null, fmtL(coinsNow())), max ? '' : ' · Needed: ' + fmtL(left_()) + ' coins'),
+          max ? null : h('div', { class: 'lgqk' }, quick('10', () => 10), quick('50', () => 50), quick('100', () => 100), quick('All needed', () => Math.min(left_(), coinsNow()))),
+          max ? null : inp, max ? null : prev, msg,
+          h('div', { style: 'display:flex;gap:8px' }, max ? null : h('div', { class: 'wbtn', onclick: give }, 'Donate'), h('div', { class: 'wbtn red', onclick: () => { beep(); p.remove(); } }, 'Close'))].filter(Boolean));
+        if (!max) show();
+      };
+      p = h('div', { class: 'pop wood lgtop', style: 'z-index:60', onclick: e => { if (e.target === p) p.remove(); } }, h('div', { class: 'wpnl lgw lgfit' }, body)); render(); t.append(p);
     }
     foot.append(btnRow, ibar);
     title.append(h('span', null, 'League House'), h('div', { class: 'lgx wbtn', onclick: () => { beep(); close(); } }, 'X'));
