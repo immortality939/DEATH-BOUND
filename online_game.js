@@ -907,7 +907,7 @@ const OnlineUI = (() => {
   // ---------- LEAGUE HOUSE: no league = list of leagues (tap one -> Apply) + Create League (100 chips) | in a league = members, message board, chat, League Shop (necklaces for contribution) ----------
   const lapi = (p, b) => api('/api/league/' + p, Object.assign({ server: session.player.server || curServer }, myInfo(), b || {}), session.token);
   const LG_MAX = 30, LG_COST = 100, LG_SHOP = [['neck_1', 300], ['neck_2', 500], ['neck_3', 900], ['neck_4', 1400], ['neck_5', 2000]];
-  const LG_LV_MAX = 5, LG_COIN = 10, LG_BONUS_COST = [500, 1000, 1500, 2000, 2500];   // same numbers as server.js (the server decides): 1 coin = 10 donation, contribution price of bonus level 1..5
+  const LG_LV_MAX = 5, LG_COIN = 10, LG_NEED = [2000, 4000, 6000, 8000, 10000], LG_BONUS_COST = [500, 1000, 1500, 2000, 2500];   // same numbers as server.js (the server decides): 1 coin = 10 donation, contribution price of bonus level 1..5
   const coinsNow = () => { try { return Coins.get(); } catch (e) { return 0; } };
   const chipsNow = () => { try { return Wallet.get(); } catch (e) { return 0; } };
   const fmtL = n => (n | 0).toLocaleString();
@@ -1074,8 +1074,10 @@ const OnlineUI = (() => {
     function levelPop() {   // LVL UP LEAGUE: any member donates coins (1 coin = 10 donation). At the TOP of the screen so the phone keyboard never covers the buttons.
       if (!data || !data.mine) return; let p = null; const body = h('div', { class: 'idet' });
       const inp = noKeys(h('input', { class: 'lgin', type: 'number', inputmode: 'numeric', min: '1', placeholder: 'How many coins?' })), msg = h('p', { class: 'lgmsg' }), prev = h('div', { class: 'lgc' });
-      const left_ = () => { const m = data.mine; return (m.level | 0) >= LG_LV_MAX ? 0 : Math.ceil((m.need - m.donated) / LG_COIN); };   // coins still needed for the next level
-      const show = () => { const n = Math.max(0, Math.floor(+inp.value || 0)), use = Math.min(n, left_()); msg.textContent = ''; prev.replaceChildren(...(n ? [h('b', null, fmtL(use) + ' coins'), ' = ', h('b', null, fmtL(use * LG_COIN) + ' donation'), n > use ? ' (only this much is needed)' : ''] : ['1 coin = ' + LG_COIN + ' donation'])); };
+      const next_ = () => { const m = data.mine; return (m.level | 0) >= LG_LV_MAX ? 0 : Math.ceil((m.need - m.donated) / LG_COIN); };   // coins still needed for the next level
+      const left_ = () => { const m = data.mine; return (m.level | 0) >= LG_LV_MAX ? 0 : Math.ceil((LG_NEED.slice(m.level | 0).reduce((a, n) => a + n, 0) - m.donated) / LG_COIN); };   // coins still needed for the MAX level (extra donation carries over)
+      const after = coins => { const m = data.mine; let lv = m.level | 0, d = (m.donated | 0) + coins * LG_COIN; while (lv < LG_LV_MAX && d >= LG_NEED[lv]) d -= LG_NEED[lv++]; return lv >= LG_LV_MAX ? 'Level ' + lv + ' (MAX)' : 'Level ' + lv + ', ' + fmtL(d) + '/' + fmtL(LG_NEED[lv]); };
+      const show = () => { const n = Math.max(0, Math.floor(+inp.value || 0)), use = Math.min(n, left_()); msg.textContent = ''; prev.replaceChildren(...(n ? [h('b', null, fmtL(use) + ' coins'), ' = ', h('b', null, fmtL(use * LG_COIN) + ' donation'), ' → ' + after(use), n > use ? ' (only this much is needed)' : ''] : ['1 coin = ' + LG_COIN + ' donation'])); };
       inp.oninput = show;
       const give = async () => {
         beep(); const n = Math.floor(+inp.value || 0); if (n < 1) return void (msg.textContent = 'Type how many coins to donate.');
@@ -1094,8 +1096,8 @@ const OnlineUI = (() => {
         const quick = (label, v) => h('div', { class: 'wbtn', onclick: () => { beep(); inp.value = Math.min(v(), left_()); show(); } }, label);
         body.replaceChildren(...[h('div', { class: 'in' }, max ? 'League Level ' + lv + ' (MAX)' : 'League Level ' + lv + ' → ' + (lv + 1)),
           h('div', { class: 'lgprog' }, h('i', { style: 'width:' + (max ? 100 : Math.min(100, m.donated * 100 / m.need)) + '%' }), h('span', null, max ? 'MAX LEVEL' : fmtL(m.donated) + ' / ' + fmtL(m.need) + ' donation')),
-          h('div', { class: 'lgc' }, 'Your coins: ', h('b', null, fmtL(coinsNow())), max ? '' : ' · Needed: ' + fmtL(left_()) + ' coins'),
-          max ? null : h('div', { class: 'lgqk' }, quick('10', () => 10), quick('50', () => 50), quick('100', () => 100), quick('All needed', () => Math.min(left_(), coinsNow()))),
+          h('div', { class: 'lgc' }, 'Your coins: ', h('b', null, fmtL(coinsNow())), max ? '' : ' · Next level: ' + fmtL(next_()) + ' coins'),
+          max ? null : h('div', { class: 'lgqk' }, quick('10', () => 10), quick('50', () => 50), quick('100', () => 100), quick('Next level', () => Math.min(next_(), coinsNow())), quick('All my coins', () => coinsNow())),
           max ? null : inp, max ? null : prev, msg,
           h('div', { style: 'display:flex;gap:8px' }, max ? null : h('div', { class: 'wbtn', onclick: give }, 'Donate'), h('div', { class: 'wbtn red', onclick: () => { beep(); p.remove(); } }, 'Close'))].filter(Boolean));
         if (!max) show();
