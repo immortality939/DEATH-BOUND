@@ -9,15 +9,27 @@ const BG_FILL = { day: [[84, 112, 144], [66, 98, 119], [42, 77, 70]], sunset: [[
 const tintCv = document.createElement('canvas'); tintCv.width = tintCv.height = 192; const tintCtx = tintCv.getContext('2d');
 let VIEW = { z: 1, cx: 0, cy: 0, W: 0, H: 0 };
 
+// SPEED: the background pictures are big (sky 4 full-screen layers). Scaling them down EVERY frame was the most expensive thing the game drew (about 3/4 of a frame).
+// scaledBG() makes ONE copy of a picture at the size it is drawn (once per screen size), so every frame is a cheap 1:1 copy.
+const BGC = { key: '', m: new Map() };
+function scaledBG(im, w, h) {
+  w = Math.max(1, Math.ceil(w)); h = Math.max(1, Math.ceil(h)); const k = im.src + '|' + w + 'x' + h; let c = BGC.m.get(k);
+  if (!c) {
+    if (BGC.m.size > 24) BGC.m.clear();   // a new screen size / theme: forget the old copies
+    c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(im, 0, 0, w, h); BGC.m.set(k, c);
+  }
+  return c;
+}
 function drawBackground(ctx, W, H, theme, camX, camY, z) {
   const bg = Assets.bg[theme], sky = getImg(bg.sky);
-  if (sky) ctx.drawImage(sky, 0, 0, W, H); else { ctx.fillStyle = '#4a90d9'; ctx.fillRect(0, 0, W, H); }
+  if (sky && sky.naturalWidth) ctx.drawImage(scaledBG(sky, W, H), 0, 0); else { ctx.fillStyle = '#4a90d9'; ctx.fillRect(0, 0, W, H); }
   const pf = [.06, .12, .22], names = ['far', 'mid', 'near'], fills = BG_FILL[theme];
   for (let i = 0; i < 3; i++) {
     const im = getImg(bg[names[i]]); if (!im) continue;
     const s = H * (.62 + i * .04) / 520, tw = im.width * s, th = im.height * s;
     const off = -((camX * z * pf[i]) % tw + tw) % tw, yTop = H * (.34 + i * .06) + (WORLD_H * .5 - camY) * z * pf[i] * .6;
-    for (let x = off - tw; x < W; x += tw) ctx.drawImage(im, x, yTop, tw + 1, th);
+    const pic = im.naturalWidth ? scaledBG(im, tw + 1, th) : im, pw = pic === im ? tw + 1 : pic.width, ph = pic === im ? th : pic.height;
+    for (let x = off - tw; x < W; x += tw) ctx.drawImage(pic, x, yTop, pw, ph);
     const yb = yTop + th - 1; if (yb < H) { const f = fills[i]; ctx.fillStyle = `rgb(${f[0]},${f[1]},${f[2]})`; ctx.fillRect(0, yb, W, H - yb + 2); }
   }
 }
@@ -322,8 +334,15 @@ function renderGame(ctx, W, H) {
   VIEW = { z, cx, cy, W, H };
   drawBackground(ctx, W, H, G.theme, cx, cy, z);
   ctx.save(); ctx.translate(W / 2 - cx * z + shx, H / 2 - cy * z + shy); ctx.scale(z, z);
-  if (G.terrain.under) ctx.drawImage(G.terrain.under, -G.terrain.underX, 0);   // Adventure: ground under / beside the map
-  ctx.drawImage(G.terrain.canvas, 0, 0);
+  {   // SPEED: copy only the part of the ground that is on screen (a few % of the 2800 x 1000 picture) instead of the whole picture every frame
+    const T = G.terrain, mg = 6 + sk / z, vx0 = cx - W / 2 / z - mg, vx1 = cx + W / 2 / z + mg, vy0 = cy - H / 2 / z - mg, vy1 = cy + H / 2 / z + mg;
+    const blit = (img, ox) => {   // img is drawn at world x = ox, y = 0
+      const x0 = Math.max(0, Math.floor(vx0 - ox)), x1 = Math.min(img.width, Math.ceil(vx1 - ox)), y0 = Math.max(0, Math.floor(vy0)), y1 = Math.min(img.height, Math.ceil(vy1));
+      if (x1 > x0 && y1 > y0) ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0 + ox, y0, x1 - x0, y1 - y0);
+    };
+    if (T.under) blit(T.under, -T.underX);   // Adventure: ground under / beside the map
+    blit(T.canvas, 0);
+  }
   for (const cr of G.crates) drawCrate(ctx, cr, t);
   for (const p of G.projs) if (p.kind === 'mine' || p.kind === 'timed') drawProj(ctx, p, t);
   for (const w of G.worms) drawWorm(ctx, w, w === G.activeWorm || !!(G.swarm && w.minion && G.swarm.includes(w) && !w.done), t);
