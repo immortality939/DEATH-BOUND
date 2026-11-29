@@ -5,22 +5,9 @@
    (this is what happened on Void Rift HEROIC, Soul Rift boss).
    Now: (1) a missing or slow picture (20 s) is replaced by a blank 1x1 picture, is listed in window.__missingImgs and in the console, and the stage still starts;
         (2) if anything else throws while a stage starts, the loading screen shows the error text and a tap takes you back to the Adventure map. */
-/* ===== FIRST-RUN LAG FIX (decode pictures BEFORE the game needs them) =====
-   Before: a picture was only "loaded". The phone decodes a loaded picture the first time it is DRAWN, on the main thread, so the first Free Play battle
-   froze for ~3 s (map + background + robots + effects all decoded in the first frames) and every screen (shop, adventure, ...) hitched the first time it opened.
-   Now: loadImage() also waits for img.decode() (max 4 s, never blocks forever) so "await loadImage(...)" = the picture is ready to draw.
-   While the game boots (Assets.lazy) pictures are only loaded, not decoded, so the splash stays fast; they are decoded when a battle / stage needs them. */
-const DECODE_CAP_MS = 4000;
-function decodeOnce(entry) {
-  const im = entry.im;
-  if (entry.dec || !im || typeof im.decode !== 'function') return Promise.resolve(im);
-  entry.dec = Promise.race([im.decode().catch(() => { }), new Promise(r => setTimeout(r, DECODE_CAP_MS))]).then(() => im);
-  return entry.dec;
-}
 function loadImage(path) {
-  const ex = Assets.img[path], lazy = !!Assets.lazy;
-  if (ex) return lazy ? ex.promise : ex.promise.then(() => decodeOnce(ex));
-  const im = new Image(), entry = { im, promise: null, dec: null };
+  if (Assets.img[path]) return Assets.img[path].promise;
+  const im = new Image(), entry = { im, promise: null };
   entry.promise = new Promise(res => {
     let done = false, t = 0;
     const fin = ok => {
@@ -32,11 +19,8 @@ function loadImage(path) {
     t = setTimeout(() => fin(false), 20000);
     im.onload = () => fin(true); im.onerror = () => fin(false);
   });
-  im.src = 'assets/' + path; Assets.img[path] = entry;
-  return lazy ? entry.promise : entry.promise.then(() => decodeOnce(entry));
+  im.src = 'assets/' + path; Assets.img[path] = entry; return entry.promise;
 }
-// boot (loadCore) only loads, the decoding happens when the pictures are needed
-{ const _lc = loadCore; loadCore = async function (p) { Assets.lazy = true; try { return await _lc(p); } finally { Assets.lazy = false; } }; }
 window.addEventListener('load', () => {
   if (typeof Adventure === 'undefined' || Adventure.__lf) return; Adventure.__lf = true;
   const _s = Adventure.start;
@@ -50,17 +34,4 @@ window.addEventListener('load', () => {
     }
   };
 });
-/* ===== PRE-DECODE THE BATTLE'S PICTURES (Adventure / Arena / Free Play) =====
-   Free Play decoded the effect + weapon pictures before the battle, but Adventure and Arena did NOT: every effect, weapon and projectile picture was decoded the
-   first time it showed on screen (a hitch each), so the lag only went away after you had seen everything once.
-   preDecodeBattle() is called after newGame() while the loading screen is still up: it decodes every effect sheet, every projectile picture and the weapon in hand of every team (kept small on purpose: more decoded pictures = more phone memory). Never blocks longer than DECODE_CAP_MS. */
-window.preDecodeBattle = function () {
-  const P = new Set();
-  try {
-    if (Assets.fx) for (const k in Assets.fx) if (Assets.fx[k] && Assets.fx[k].file) P.add(Assets.fx[k].file);
-    for (const w of WEAPONS) { const s = w.proj && w.proj.spr; if (typeof s === 'string' && /^c?img:/.test(s)) P.add(s.replace(/^c?img:/, '')); }
-    for (const t of (G.teams || [])) { const w = WEAPONS[t.sel | 0]; if (w) P.add(wpath(w.id, (typeof SIG_WMETA !== 'undefined' && SIG_WMETA[w.id]) ? teamWTier(t) : undefined)); }   // only the weapon in hand: keeps memory low
-  } catch (e) { }
-  return Promise.all([...P].map(p => loadImage(p).catch(() => { })));
-};
 console.log('loadfix.js loaded - stages never hang on a missing picture');

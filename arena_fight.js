@@ -371,8 +371,6 @@ const ArenaFight = (() => {
     hook();
     buildGame();
     UI.paused = false; try { Snd.init(); } catch (e) { }
-    try { if (window.preDecodeBattle) preDecodeBattle(); } catch (e) { }   // decode the effect / weapon / projectile pictures in the background
-    try { renderGame(ctx, cv.width, cv.height); } catch (e) { }   // first frame is drawn while the loading screen is still up
     UI.show('game'); UI.lastSig = ''; f.C.hideOnline();
     f.msgTimer = setInterval(() => { updateMsg(); updateDbg(); }, 250);
     const raf = () => { if (F === f && !f.finished) { f.frames++; requestAnimationFrame(raf); } }; requestAnimationFrame(raf);

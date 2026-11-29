@@ -401,8 +401,6 @@ const Adventure = {
       teams: [{ cpu: false, robot: me }, st.boss ? { cpu: true, robot: 6, robotObj: boss } : { cpu: true, robot: en }], per: ADV_YOU, diff: st.diff, theme: mp.bg, map: mp,
       plan, names: ['You', st.boss ? 'BOSS' : 'Junk'], colors: ['#4da3ff', st.boss ? '#ff3b3b' : '#ff9a3c'], bonuses: [null, bonus], first: 0,
     });
-    try { await preDecodeBattle(); } catch (e) { }   // decode this battle's effect / weapon / projectile pictures now, behind the loading screen
-    try { renderGame(ctx, cv.width, cv.height); } catch (e) { }   // first frame is drawn while the loading screen is still up
     UI.show('game'); UI.lastSig = '';
     showBanner(ADV_DIFFS[this.diff].name + ' · ' + (st.boss ? '⚠ BOSS: ' + st.bossName : 'Stage ' + (si + 1) + ' · ' + st.name), st.boss ? '#ff4a4a' : '#ffc15a');
   },

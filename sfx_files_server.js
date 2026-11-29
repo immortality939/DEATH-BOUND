@@ -73,37 +73,24 @@
       } catch (e) { rej(0); }
     }).catch(() => typeof fetch === 'function' ? fetch(url).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }) : Promise.reject(0));
   }
-  function load(key) {   // returns a promise that ends when this ONE file is finished (ready or given up), so the files can be loaded one after the other
-    const f = FILES[key]; if (!f || ST[key]) return Promise.resolve(); const st = ST[key] = { buf: null, el: null, ready: false };
+  function load(key) {
+    const f = FILES[key]; if (!f || ST[key]) return; const st = ST[key] = { buf: null, el: null, ready: false };
     const ctx = Snd.ctx;
     const tryBase = i => {
-      if (!ctx || i >= BASES.length) { viaElement(st, f); return Promise.resolve(); }
-      return getBytes(BASES[i] + encodeURI(DIR + f))
+      if (!ctx || i >= BASES.length) return viaElement(st, f);
+      getBytes(BASES[i] + encodeURI(DIR + f))
         .then(ab => new Promise((res, rej) => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }))
         .then(buf => {
-          let pk = 0; for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let k = 0; k < d.length; k += 96) { const v = d[k] < 0 ? -d[k] : d[k]; if (v > pk) pk = v; } }   // every 96th sample is enough to find the loudness (was every 8th = a long freeze for 100+ files)
-          st.peak = pk * 1.1; st.buf = buf; st.ready = true;   // peak is used below so a very loud file can never clip
+          let pk = 0; for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let k = 0; k < d.length; k += 8) { const v = d[k] < 0 ? -d[k] : d[k]; if (v > pk) pk = v; } }
+          st.peak = pk; st.buf = buf; st.ready = true;   // peak is used below so a very loud file can never clip
         })
         .catch(() => tryBase(i + 1));
     };
-    return tryBase(0);
+    tryBase(0);
   }
   let loaded = false;
   const _init = Snd.init;
-  // FIRST-RUN LAG FIX: before, the first tap on Play started loading + decoding ALL the sound files at the same moment (and scanned every sample of each one),
-  // which froze the game for seconds and made the first turns lag. Now they load ONE at a time in the background: the button / weapon sounds first,
-  // a short pause between files, and never while a shot is flying. A file that is not ready yet simply plays its old synthesised sound, as before.
-  const PRIO = ['btn_all', 'btn_back', 'common_shoot', 'common_hit', 'rare_shoot', 'rare_hit', 'epic_shoot', 'epic_hit', 'robo_jump', 'powering_up'];
-  function loadAllSlowly() {
-    const keys = PRIO.filter(k => FILES[k]).concat(Object.keys(FILES).filter(k => PRIO.indexOf(k) < 0)); let i = 0;
-    const next = () => {
-      if (i >= keys.length) return;
-      if (typeof G !== 'undefined' && G.mode === 'play' && G.phase !== 'aim') return setTimeout(next, 700);
-      load(keys[i++]).then(() => setTimeout(next, 150), () => setTimeout(next, 150));
-    };
-    setTimeout(next, 800);
-  }
-  Snd.init = function () { _init.apply(this, arguments); if (!loaded && this.ctx) { loaded = true; loadAllSlowly(); } };
+  Snd.init = function () { _init.apply(this, arguments); if (!loaded && this.ctx) { loaded = true; Object.keys(FILES).forEach(load); } };
 
   // Snd.stopFile('<key>', fadeSeconds): stops a long file that is still playing (a short fade so it does not click). Used for the Divine Heal shoot sound when the heal lands, and the POW charge sound
   Snd.stopFile = function (key, fade) {
