@@ -129,7 +129,7 @@ const UI = {
       if (typeof Adventure !== 'undefined' && Adventure.active) { Adventure.onOver(); return; }   // Adventure has its own result screen
       $('bAgain').textContent = 'Play again'; $('bMenu').textContent = 'Menu';
       const w = G.winner; $('overT').textContent = w ? w.name.toUpperCase() + ' TEAM WINS!' : 'DRAW!'; $('overT').style.color = w ? w.color : '#fff';
-      let chipTxt = ''; if (typeof Wallet !== 'undefined' && G.teams.some(t => !t.cpu)) { const n = w && !w.cpu ? 60000000 : 15; Wallet.add(n); chipTxt = ` · +${n} chips`; if (typeof Stones !== 'undefined') { const sn = w && !w.cpu ? 3 : 1; Stones.add(sn); chipTxt += ` · +${sn} stone${sn > 1 ? 's' : ''}`; } if (typeof Profile !== 'undefined') chipTxt += Profile.xpText(Profile.addXp(w && !w.cpu ? 450 : 12)); }   // XP: a win gives more   // every match pays chips, a win pays more
+      let chipTxt = ''; if (typeof Wallet !== 'undefined' && G.teams.some(t => !t.cpu)) { const n = w && !w.cpu ? 150 : 15; Wallet.add(n); chipTxt = ` · +${n} chips`; if (typeof Stones !== 'undefined') { const sn = w && !w.cpu ? 3 : 1; Stones.add(sn); chipTxt += ` · +${sn} stone${sn > 1 ? 's' : ''}`; } if (typeof Profile !== 'undefined') chipTxt += Profile.xpText(Profile.addXp(w && !w.cpu ? 450 : 12)); }   // XP: a win gives more   // every match pays chips, a win pays more
       $('overS').textContent = (w ? `${w.robot.name}s take the arena · ${G.turnCount} turns` : 'Everybody got blown up') + chipTxt;
       $('over').hidden = false; $('hud').hidden = true; $('touch').hidden = true;
     }, 1600);
