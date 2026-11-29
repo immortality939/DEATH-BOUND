@@ -50,4 +50,22 @@ window.addEventListener('load', () => {
     }
   };
 });
+/* ===== PRE-DECODE THE BATTLE'S PICTURES (Adventure / Arena / Free Play) =====
+   Free Play decoded the effect + weapon pictures before the battle, but Adventure and Arena did NOT: every effect, weapon and projectile picture was decoded the
+   first time it showed on screen (a hitch each), so the lag only went away after you had seen everything once.
+   preDecodeBattle() is called after newGame() while the loading screen is still up: it decodes every effect sheet, every projectile picture and the weapon picture (at the
+   right upgrade look) of every team in this battle. Never blocks longer than DECODE_CAP_MS. */
+window.preDecodeBattle = function () {
+  const P = new Set();
+  try {
+    if (Assets.fx) for (const k in Assets.fx) if (Assets.fx[k] && Assets.fx[k].file) P.add(Assets.fx[k].file);
+    const tiers = new Set((G.teams || []).map(t => { try { return teamWTier(t); } catch (e) { return 0; } })); if (!tiers.size) tiers.add(0);
+    for (const w of WEAPONS) {
+      if (w.boss) continue;
+      if (typeof SIG_WMETA !== 'undefined' && SIG_WMETA[w.id]) tiers.forEach(t => P.add(wpath(w.id, t))); else P.add(wpath(w.id));
+      const s = w.proj && w.proj.spr; if (typeof s === 'string' && /^c?img:/.test(s)) P.add(s.replace(/^c?img:/, ''));
+    }
+  } catch (e) { }
+  return Promise.all([...P].map(p => loadImage(p).catch(() => { })));
+};
 console.log('loadfix.js loaded - stages never hang on a missing picture');
