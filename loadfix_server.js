@@ -5,9 +5,22 @@
    (this is what happened on Void Rift HEROIC, Soul Rift boss).
    Now: (1) a missing or slow picture (20 s) is replaced by a blank 1x1 picture, is listed in window.__missingImgs and in the console, and the stage still starts;
         (2) if anything else throws while a stage starts, the loading screen shows the error text and a tap takes you back to the Adventure map. */
+/* ===== FIRST-RUN LAG FIX (decode pictures BEFORE the game needs them) =====
+   Before: a picture was only "loaded". The phone decodes a loaded picture the first time it is DRAWN, on the main thread, so the first Free Play battle
+   froze for ~3 s (map + background + robots + effects all decoded in the first frames) and every screen (shop, adventure, ...) hitched the first time it opened.
+   Now: loadImage() also waits for img.decode() (max 4 s, never blocks forever) so "await loadImage(...)" = the picture is ready to draw.
+   While the game boots (Assets.lazy) pictures are only loaded, not decoded, so the splash stays fast; they are decoded when a battle / stage needs them. */
+const DECODE_CAP_MS = 4000;
+function decodeOnce(entry) {
+  const im = entry.im;
+  if (entry.dec || !im || typeof im.decode !== 'function') return Promise.resolve(im);
+  entry.dec = Promise.race([im.decode().catch(() => { }), new Promise(r => setTimeout(r, DECODE_CAP_MS))]).then(() => im);
+  return entry.dec;
+}
 function loadImage(path) {
-  if (Assets.img[path]) return Assets.img[path].promise;
-  const im = new Image(), entry = { im, promise: null };
+  const ex = Assets.img[path], lazy = !!Assets.lazy;
+  if (ex) return lazy ? ex.promise : ex.promise.then(() => decodeOnce(ex));
+  const im = new Image(), entry = { im, promise: null, dec: null };
   entry.promise = new Promise(res => {
     let done = false, t = 0;
     const fin = ok => {
@@ -19,8 +32,11 @@ function loadImage(path) {
     t = setTimeout(() => fin(false), 20000);
     im.onload = () => fin(true); im.onerror = () => fin(false);
   });
-  im.src = 'assets/' + path; Assets.img[path] = entry; return entry.promise;
+  im.src = 'assets/' + path; Assets.img[path] = entry;
+  return lazy ? entry.promise : entry.promise.then(() => decodeOnce(entry));
 }
+// boot (loadCore) only loads, the decoding happens when the pictures are needed
+{ const _lc = loadCore; loadCore = async function (p) { Assets.lazy = true; try { return await _lc(p); } finally { Assets.lazy = false; } }; }
 window.addEventListener('load', () => {
   if (typeof Adventure === 'undefined' || Adventure.__lf) return; Adventure.__lf = true;
   const _s = Adventure.start;

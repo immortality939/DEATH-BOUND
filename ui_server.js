@@ -100,10 +100,15 @@ const UI = {
     const sky = S.theme === 'auto' ? mp.bg : S.theme === 'random' ? ['day', 'sunset', 'night'][rint(0, 2)] : S.theme;
     const themes = [sky];
     await Promise.all(themes.flatMap(t => ['sky', 'far', 'mid', 'near'].map(l => loadImage(Assets.bg[t][l]))));
-    await Promise.all(Assets.robots.robots.map(r => loadImage(r.sheet)));
+    await Promise.all([...used].map(k => loadImage(Assets.robots.robots[k].sheet)));   // only the robots of THIS battle (the other sheets load when they are drawn)
+    { const ids = new Set([...used].map(k => Assets.robots.robots[k].id)), pre = [];   // effects + weapons the first shots draw: decoded now, behind the loading screen, so the first shot does not hitch
+      for (const k in Assets.fx) pre.push(Assets.fx[k].file);
+      for (const w of WEAPONS) { if (w.sig) { if (ids.has(w.sig)) for (let t = 0; t < 4; t++) pre.push(wpath(w.id, t)); } else if (!w.shop && !w.boss) pre.push(wpath(w.id)); }
+      await Promise.all(pre.map(p => loadImage(p).catch(() => { }))); }
     if (mp.img) await loadImage(mp.img).catch(() => { });   // the map picture
     await new Promise(r => setTimeout(r, 30));
     newGame({ teams: S.teams.slice(0, S.nT), per: S.per, diff: S.diff, theme: sky, map: mp });
+    try { renderGame(ctx, cv.width, cv.height); } catch (e) { }   // first frame is drawn while the loading screen is still up
     this.show('game'); this.lastSig = '';
   },
   buildWeapons() {
