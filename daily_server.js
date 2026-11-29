@@ -12,7 +12,7 @@
    it only lets each id be claimed once per day. The progress (calendar day, chest step + timer) is saved with the character (store key 'daily', also in the cloud save).
 
    TO CHANGE THE REWARDS: edit CAL (30 days), GOLD and STONE below. Nothing else.
-   ADS: there is no ad system in the game yet. showAd() calls window.DB_SHOW_AD(done) (or the same function on the parent window) if you add one later; until then the ads rewards are given without an ad. */
+   ADS: showAd() calls window.DB_SHOW_AD(done) of the app page (core.js, real AdMob rewarded ad). The ads reward is sent ONLY after the player watched the ad to the end; without the app (no ad system) nothing is given. */
 'use strict';
 const Daily = (() => {
   const DAY_OFFSET_H = 8;   // same as quests_server.js / server.js (qDay): the day changes at midnight of UTC+8
@@ -87,9 +87,9 @@ const Daily = (() => {
   const rewardText = rw => [rw.chips ? fmt(rw.chips) + ' Chips' : '', ...rw.items.map(x => x.it.name + (x.qty > 1 ? ' x' + x.qty : ''))].filter(Boolean).join(' + ');
 
   // ---------- ads hook ----------
-  function showAd(done) {
-    try { const f = (typeof window.DB_SHOW_AD === 'function' && window.DB_SHOW_AD) || (window.parent && window.parent !== window && typeof window.parent.DB_SHOW_AD === 'function' && window.parent.DB_SHOW_AD); if (f) return f(ok => done(ok !== false)); } catch (e) { }
-    done(true);
+  function showAd(done) {   // done(ok, message)
+    try { const f = (typeof window.DB_SHOW_AD === 'function' && window.DB_SHOW_AD) || (window.parent && window.parent !== window && typeof window.parent.DB_SHOW_AD === 'function' && window.parent.DB_SHOW_AD); if (f) return f((ok, why, msg) => done(ok === true, msg)); } catch (e) { }
+    done(false, 'Ads only work in the installed app.');
   }
 
   // ---------- claim (sends the reward to the envelope) ----------
@@ -106,7 +106,7 @@ const Daily = (() => {
       }
       busy = false; refresh(true);
     };
-    if (rw.ads) showAd(ok => { if (ok) go(); else { busy = false; C.toast('Watch the ad to get the reward.'); } }); else go();
+    if (rw.ads) showAd((ok, msg) => { if (ok) go(); else { busy = false; C.toast(msg || 'Watch the whole ad to get the reward.'); } }); else go();
   }
   function claimCal() {
     const s = load(); if (!calReady(s)) return; const d = s.cal.c + 1, rw = rewardOfDay(d);
