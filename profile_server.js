@@ -826,6 +826,8 @@ const Pay = {
     this.busy = false;
   }
 };
+// Not sold in the chip Shop any more (online): Solar (legendary) Wings, Level 5 Stone, Divine Amulet. NECKLACES are not sold here at all: they are in the League Shop (online_game.js).
+const SHOP_HIDDEN = new Set(['wings_legend', 'mat_stone5', 'mat_amu3']);
 const Shop = {
   type: 'all', rar: 'all', sel: null, msg: '', view: 'items',   // view: 'items' = the chip shop, 'coin' = the Coin Shop (nothing for sale yet)
   open() { Profile.data || Profile.load(); this.msg = ''; this.view = 'items'; this.render(); UI.show('shop'); },
@@ -889,8 +891,8 @@ const Shop = {
     if (this.view === 'coin') return this.renderCoin();
     const root = $('shop'), D = Profile.data || Profile.load(), own = new Set(D.owned.map(baseId)), chips = Wallet.get();
     const RK = { item: -1, common: 0, rare: 1, epic: 2, legendary: 3 };
-    const list = [...ITEMS, ...SHOP_GEAR_ITEMS, ...WEAPON_ITEMS, ...SHOP_WEAPON_ITEMS, ...HEAL_ITEMS, ...WING_ITEMS, ...NECK_ITEMS, ...GLOVE_ITEMS, ...POTION_ITEMS, ...MAT_ITEMS].filter(i => !this.isLegendGear(i)).filter(i => (this.type === 'all' || i.type === this.type) && (this.rar === 'all' || i.rar === this.rar)).sort((a, b) => RK[a.rar] - RK[b.rar] || itemPrice(a) - itemPrice(b));
-    const TY = [['all', 'All'], ['weapon', 'Weapons'], ['helmet', 'Helmets'], ['ring', 'Rings'], ['armor', 'Armor'], ['shoes', 'Shoes'], ['heal', 'Heal'], ['wings', 'Wings'], ['necklace', 'Necklaces'], ['glove', 'Gloves'], ['potion', 'Items'], ['mat', 'Stones & Scrolls']], RA = [['all', 'Any rarity'], ['common', 'Common'], ['rare', 'Rare'], ['epic', 'Epic'], ['legendary', 'Legendary']];
+    const list = [...ITEMS, ...SHOP_GEAR_ITEMS, ...WEAPON_ITEMS, ...SHOP_WEAPON_ITEMS, ...HEAL_ITEMS, ...WING_ITEMS, ...NECK_ITEMS, ...GLOVE_ITEMS, ...POTION_ITEMS, ...MAT_ITEMS].filter(i => !this.isLegendGear(i)).filter(i => !SHOP_HIDDEN.has(i.id) && i.type !== 'necklace').filter(i => (this.type === 'all' || i.type === this.type) && (this.rar === 'all' || i.rar === this.rar)).sort((a, b) => RK[a.rar] - RK[b.rar] || itemPrice(a) - itemPrice(b));
+    const TY = [['all', 'All'], ['weapon', 'Weapons'], ['helmet', 'Helmets'], ['ring', 'Rings'], ['armor', 'Armor'], ['shoes', 'Shoes'], ['heal', 'Heal'], ['wings', 'Wings'], ['glove', 'Gloves'], ['potion', 'Items'], ['mat', 'Stones & Scrolls']], RA = [['all', 'Any rarity'], ['common', 'Common'], ['rare', 'Rare'], ['epic', 'Epic'], ['legendary', 'Legendary']];
     const tabs = (arr, cur, key) => arr.map(t => `<button class="pf-tab${cur === t[0] ? ' on' : ''}" data-${key}="${t[0]}">${t[1]}</button>`).join('');
     const cells = list.map(it => `<div class="pf-cell sp${it.id === this.sel ? ' sel' : ''}" data-item="${it.id}">${Profile.itemTile(it, !it.potion && it.type !== 'mat' && own.has(it.id) ? `<s class="cnt">×${Profile.copies(it.id)}</s>` : '')}<u class="pr">${it.type === 'mat' ? `×${fmtK(Mats.get(it))} · <img src="assets/chip.png" alt="">${itemPrice(it).toLocaleString()}` : it.potion ? `${Profile.stockOf(it.id)}/${POTION_MAX} · <img src="assets/chip.png" alt="">${itemPrice(it).toLocaleString()}` : `<img src="assets/chip.png" alt="">${itemPrice(it).toLocaleString()}`}</u></div>`).join('');
     const it = this.sel && itemById(this.sel); let det = '<div class="pf-det"><p class="dim">Tap an item to see its stats, then buy it with chips. Win chips in every match and every Adventure stage.</p></div>';

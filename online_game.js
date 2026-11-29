@@ -174,7 +174,7 @@ const OnlineUI = (() => {
 #onl .lgmsg{margin:0;min-height:16px;color:#ff8a7a;font:700 12px var(--body,sans-serif)}
 #onl .lgc{font:700 13px var(--body,sans-serif);color:#cdb98f;display:flex;gap:5px;align-items:center;justify-content:center;flex-wrap:wrap}#onl .lgc b{color:#ffd34a}
 #onl .lgchip{width:18px;height:18px;object-fit:contain}
-#onl .lgshop{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+#onl .lgshop{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}#onl .lgsec{display:block;width:100%;margin:6px 0 2px;color:#ffd34a;font:700 11px var(--body,sans-serif);text-transform:uppercase;letter-spacing:1px;text-align:center}
 #onl .lgstats.m .lglv{margin-right:auto}#onl .lgstats.m::after{content:'';margin-left:auto}#onl .cslot.lgn.lock img{filter:grayscale(1) brightness(.6)}
 #onl .lgfit{width:min(430px,96vw);max-height:97vh;overflow-y:auto}#onl .lgfit .idet{width:100%;gap:4px}
 #onl .lgblist{width:100%;display:flex;flex-direction:column;gap:3px}#onl .lgbr{display:grid;grid-template-columns:70px 52px minmax(0,1fr) 104px;align-items:center;gap:6px;padding:2px 8px;min-height:30px;border-radius:7px;background:rgba(22,11,3,.82);font:700 13px var(--body,sans-serif);color:#fff2da;text-align:left}
@@ -904,9 +904,9 @@ const OnlineUI = (() => {
     draw(); load('players');
   }
 
-  // ---------- LEAGUE HOUSE: no league = list of leagues (tap one -> Apply) + Create League (100 chips) | in a league = members, message board, chat, League Shop (necklaces for contribution) ----------
+  // ---------- LEAGUE HOUSE: no league = list of leagues (tap one -> Apply) + Create League (100 chips) | in a league = members, message board, chat, League Shop (necklaces, Guardian Scroll and wings for contribution) ----------
   const lapi = (p, b) => api('/api/league/' + p, Object.assign({ server: session.player.server || curServer }, myInfo(), b || {}), session.token);
-  const LG_MAX = 30, LG_COST = 100, LG_SHOP = [['neck_1', 300], ['neck_2', 500], ['neck_3', 900], ['neck_4', 1400], ['neck_5', 2000]];
+  const LG_MAX = 30, LG_COST = 100, LG_SHOP = [['neck_1', 300, 1], ['neck_2', 500, 2], ['neck_3', 900, 3], ['neck_4', 1400, 4], ['neck_5', 2000, 5], ['mat_sup1', 1000, 1], ['wings_common', 250, 2], ['wings_rare', 500, 3], ['wings_epic', 750, 4], ['wings_legend', 1000, 5]];   // [item, contribution price, League Level needed] - same as server.js (the server decides)
   const LG_LV_MAX = 5, LG_COIN = 10, LG_NEED = [2000, 4000, 6000, 8000, 10000], LG_BONUS_COST = [500, 1000, 1500, 2000, 2500];   // same numbers as server.js (the server decides): 1 coin = 10 donation, contribution price of bonus level 1..5
   const coinsNow = () => { try { return Coins.get(); } catch (e) { return 0; } };
   const chipsNow = () => { try { return Wallet.get(); } catch (e) { return 0; } };
@@ -1022,28 +1022,36 @@ const OnlineUI = (() => {
     }
     function shopPop() {
       syncRobot(); let p = null, pick = null; const body = h('div', { class: 'idet' });
-      const have = () => (data && data.mine ? data.mine.contrib : 0), owned = id => { try { return Profile.copies(id) > 0; } catch (e) { return false; } };
-      const lgLv = () => (data && data.mine ? data.mine.level | 0 : 0), needLv = id => +id.split('_')[1];   // necklace N needs League Level N
+      const have = () => (data && data.mine ? data.mine.contrib : 0), isMat = it => it && it.type === 'mat';
+      const owned = id => { try { const it = itemById(id); return isMat(it) ? false : Profile.copies(id) > 0; } catch (e) { return false; } };   // gear: one is enough; the Guardian Scroll can be bought again and again
+      const lgLv = () => (data && data.mine ? data.mine.level | 0 : 0), rowOf = id => LG_SHOP.find(x => x[0] === id) || [id, 0, 99], needLv = id => rowOf(id)[2];   // League Level needed (Necklaces 1-5, Guardian Scroll 1, Wings 2-5)
+      const tile = ([id, cost]) => { const it = itemById(id); return h('div', { class: 'cslot has tap lgn' + (lgLv() < needLv(id) ? ' lock' : ''), style: '--rc:' + RARITY[it.rar].color, onclick: () => { beep(); pick = id; render(); } },
+        it.img ? h('img', { src: it.img, alt: '', draggable: 'false' }) : null, h('b', null, it.name), h('span', { class: 'cost' }, lgLv() < needLv(id) ? '🔒 Lv ' + needLv(id) : fmtL(cost) + (owned(id) ? ' ✓' : ''))); };
+      const section = (label, pre) => [h('small', { class: 'lgsec' }, label), h('div', { class: 'lgshop' }, LG_SHOP.filter(x => x[0].indexOf(pre) === 0).map(tile))];
       const render = () => {
         if (!pick) {
-          return body.replaceChildren(h('div', { class: 'in' }, 'League Shop'), h('small', null, 'Necklaces · League Level ' + lgLv()), h('div', { class: 'lgc' }, 'Your contribution: ', h('b', null, fmtL(have()))),
-            h('div', { class: 'lgshop' }, LG_SHOP.map(([id, cost]) => { const it = itemById(id); return h('div', { class: 'cslot has tap lgn' + (lgLv() < needLv(id) ? ' lock' : ''), style: '--rc:' + RARITY[it.rar].color, onclick: () => { beep(); pick = id; render(); } },
-              it.img ? h('img', { src: it.img, alt: '', draggable: 'false' }) : null, h('b', null, it.name), h('span', { class: 'cost' }, lgLv() < needLv(id) ? '🔒 Lv ' + needLv(id) : fmtL(cost) + (owned(id) ? ' ✓' : ''))); })),
+          return body.replaceChildren(h('div', { class: 'in' }, 'League Shop'), h('small', null, 'League Level ' + lgLv()), h('div', { class: 'lgc' }, 'Your contribution: ', h('b', null, fmtL(have()))),
+            ...section('Necklaces', 'neck_'), ...section('Scroll', 'mat_'), ...section('Wings (League Level 2 to 5)', 'wings_'),
             h('p', null, 'Win Free Fights and League Fights to earn contribution.'), h('div', { class: 'wbtn', onclick: () => { beep(); p.remove(); } }, 'Close'));
         }
-        const it = itemById(pick), cost = LG_SHOP.find(x => x[0] === pick)[1], own = owned(pick), can = have() >= cost;
-        body.replaceChildren(it.img ? h('img', { src: it.img, alt: '', draggable: 'false', style: '--rc:' + RARITY[it.rar].color }) : null, h('div', { class: 'in' }, it.name), h('small', null, RARITY[it.rar].name + ' Necklace'),
-          h('div', { class: 'st' }, h('span', { class: 'pos' }, '+' + ((it.stats && it.stats.nhp) || 0) + '% of total Health'), h('span', { class: 'neg' }, 'Cannot be upgraded')), h('p', null, it.desc || ''),
+        const it = itemById(pick), cost = rowOf(pick)[1], own = owned(pick), can = have() >= cost, mat = isMat(it);
+        const st = h('div', { class: 'st' });
+        if (it.type === 'necklace') st.append(h('span', { class: 'pos' }, '+' + ((it.stats && it.stats.nhp) || 0) + '% of total Health'), h('span', { class: 'neg' }, 'Cannot be upgraded'));
+        else if (mat) st.append(h('span', { class: 'pos' }, it.line || ''));
+        else { try { st.innerHTML = Profile.statText(it.stats); } catch (e) { } }
+        let have_ = 0; if (mat) { try { have_ = Mats.get(it); } catch (e) { } }
+        body.replaceChildren(it.img ? h('img', { src: it.img, alt: '', draggable: 'false', style: '--rc:' + RARITY[it.rar].color }) : null, h('div', { class: 'in' }, it.name), h('small', null, mat ? (it.tag || 'Material') : RARITY[it.rar].name + ' ' + (it.type === 'wings' ? 'Wings' : 'Necklace')),
+          st, h('p', null, it.desc || ''), mat ? h('p', null, 'You have ×' + fmtL(have_) + '. You can buy it again and again.') : null,
           h('div', { class: 'lgc' }, 'Cost: ', h('b', null, fmtL(cost) + ' contribution'), '  (you have ' + fmtL(have()) + ')'),
           h('div', { style: 'display:flex;gap:8px' },
             own ? h('div', { class: 'wbtn off' }, 'Already in your Bag') : lgLv() < needLv(pick) ? h('div', { class: 'wbtn off' }, 'Needs League Level ' + needLv(pick)) : can ? h('div', { class: 'wbtn', onclick: async () => {
               beep(); if (busy) return; busy = true;
-              try { const j = await lapi('buy', { item: pick }); Profile.data || Profile.load(); Profile.addCopy(pick); Profile.save(); if (data && data.mine) data.mine.contrib = j.contrib; toastMsg(it.name + ' is in your Bag!'); questEv('league_shop'); pick = null; busy = false; render(); draw(); load(); }
+              try { const j = await lapi('buy', { item: pick }); if (mat) { Mats.add(it, 1); } else { Profile.data || Profile.load(); Profile.addCopy(pick); Profile.save(); } if (data && data.mine) data.mine.contrib = j.contrib; toastMsg(it.name + (mat ? ' x1 is yours!' : ' is in your Bag!')); questEv('league_shop'); pick = null; busy = false; render(); draw(); load(); }
               catch (e) { busy = false; if (e.status === 401) return expired(); toastMsg(e.message || 'Could not buy.'); }
             } }, 'Pay for contribution') : h('div', { class: 'wbtn off' }, 'Need ' + fmtL(cost - have()) + ' more'),
             h('div', { class: 'wbtn red', onclick: () => { beep(); pick = null; render(); } }, 'Cancel')));
       };
-      p = h('div', { class: 'pop wood', style: 'z-index:60', onclick: e => { if (e.target === p) p.remove(); } }, h('div', { class: 'wpnl lgw', style: 'width:min(400px,96vw)' }, body)); render(); t.append(p);
+      p = h('div', { class: 'pop wood', style: 'z-index:60', onclick: e => { if (e.target === p) p.remove(); } }, h('div', { class: 'wpnl lgw', style: 'width:min(400px,96vw);max-height:94vh;overflow-y:auto' }, body)); render(); t.append(p);
     }
     function bonusPop() {   // ARMORY BONUS: level N = +10N% Forge success, bought with contribution one level at a time; the league must be level N
       if (!data || !data.mine) return; let p = null, ask = 0; const body = h('div', { class: 'idet' });
