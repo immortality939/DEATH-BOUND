@@ -6,18 +6,20 @@ const AI = {
   plan: null, st: 'think', t: 0, moved: 0, thinks: 0, lastX: 0, stuck: 0, bdir: 0,
   err: [[6, .16], [2.6, .07], [.8, .025]],
   reset() { const i = this.input; i.left = i.right = i.up = i.down = i.fire = i.firePressed = i.jump = i.flip = false; },
-  begin(w) { this.reset(); this.plan = null; this.st = 'think'; this.t = 40 + rint(0, 40); this.thinks = 0; this.moved = 0; this.stuck = 0; this.lastX = w.x; this.bdir = 0; this.bmoved = false; w.bt = (w.bt | 0) + 1; w.spMul = 0; this.bdone = false; this.b3hop = false; this.b3done = false; this.bspecial = !!(isBoss(w) && w.rob.spec && w.bt % SPECIAL_EVERY === 0); },   // every 3rd boss turn = its special move
+  begin(w) { this.reset(); this._tg = null; this.plan = null; this.st = 'think'; this.t = 40 + rint(0, 40); this.thinks = 0; this.moved = 0; this.stuck = 0; this.lastX = w.x; this.bdir = 0; this.bmoved = false; w.bt = (w.bt | 0) + 1; w.spMul = 0; this.bdone = false; this.b3hop = false; this.b3done = false; this.bspecial = !!(isBoss(w) && w.rob.spec && w.bt % SPECIAL_EVERY === 0); },   // every 3rd boss turn = its special move
   // simulate a projectile shot and return where it ends
   sim(w, wd, rel, power) {
     const pr = wd.proj, save = w.aim; w.aim = rel; const [mx, my] = muzzleWorld(w, wd), d = aimDir(w); w.aim = save;
     const sp = Array.isArray(pr.speed) ? powSpeed(pr.speed[0], pr.speed[1], power) : pr.speed;
     let x = mx, y = my, vx = d[0] * sp, vy = d[1] * sp; const T = G.terrain, wa = pr.wind ? windAcc() * pr.wind : 0;
+    // SPEED: every body gets a bounding box once; the exact (slow) onBody() test only runs when the shot is inside that box (same result, ~100x fewer calls)
+    const bx = []; for (const t of G.worms) { if (t.state === 'dead' || t.state === 'drown') continue; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [cx, cy, rx, ry] of bodyShapes(t)) { if (cx - rx - 3 < x0) x0 = cx - rx - 3; if (cx + rx + 3 > x1) x1 = cx + rx + 3; if (cy - ry - 3 < y0) y0 = cy - ry - 3; if (cy + ry + 3 > y1) y1 = cy + ry + 3; } bx.push([t, x0, x1, y0, y1]); }
     for (let i = 0; i < 700; i++) {
       vx += wa; vy += pr.g || 0; const n = Math.max(1, Math.ceil(Math.hypot(vx, vy) / 3));
       for (let k = 0; k < n; k++) {
         x += vx / n; y += vy / n;
         if (T.solid(x, y)) return { x, y, hit: null };
-        for (const t of G.worms) { if (t.state === 'dead' || t.state === 'drown') continue; if (t === w && i < 8) continue; if (onBody(t, x, y, 2)) return { x, y, hit: t }; }
+        for (let q = 0; q < bx.length; q++) { const b = bx[q]; if (x < b[1] || x > b[2] || y < b[3] || y > b[4]) continue; const t = b[0]; if (t === w && i < 8) continue; if (onBody(t, x, y, 2)) return { x, y, hit: t }; }
         if (y > WATER_Y || x < -100 - sideExt() || x > WORLD_W + 100 + sideExt()) return { x, y, hit: null, out: true };
       }
       if (y < -1200) return null;
@@ -25,7 +27,7 @@ const AI = {
     return null;
   },
   los(x1, y1, x2, y2) { const T = G.terrain, n = Math.ceil(dist(x1, y1, x2, y2) / 4); for (let i = 1; i < n; i++) if (T.solid(lerp(x1, x2, i / n), lerp(y1, y2, i / n))) return false; return true; },
-  think(w) {
+  *thinkGen(w) {   // same decision as before, but it pauses (yield) when its time slice for this frame is used up, so the game never freezes while the CPU thinks
     const team = G.teams[w.team], enemies = aliveWorms().filter(e => e.team !== w.team);
     if (!enemies.length) return null;
     enemies.sort((a, b) => dist(w.x, w.y, a.x, a.y) * (1 + a.hp / 200) - dist(w.x, w.y, b.x, b.y) * (1 + b.hp / 200));
@@ -47,10 +49,18 @@ const AI = {
           cand = { wd, rel: ang, power: 1, score: -(wd.dmg || (wd.dmgs ? wd.dmgs[0] : 30)) * 1.2 - (wd.type === 'flame' ? 40 : 0) };
         } else if (wd.proj && wd.proj.speed) {
           const charge = !!wd.charge, powers = charge ? [.3, .38, .46, .54, .62, .7, .78, .86, .94, .96] : [1]; let bestE = 1e9, ba = 0, bp = 1, hitT = false;
-          for (let a = -50; a <= 80; a += 2.5) for (const pw of powers) {
-            const r = this.sim(w, wd, a, pw); if (!r) continue; let e = dist(r.x, r.y, tx, ty); if (r.hit === tg) e = 0; else if (r.hit && r.hit.team === w.team) e = 1e8;
+          // SPEED: the old search tried every angle (2.5 deg steps) x every power = ~530 simulated shots per weapon and target (a 2-4 s freeze on a phone).
+          // Now: a coarse pass (every 3rd angle, 6 powers), then the same fine grid only around the best coarse shot. Same kind of answer, about 5x fewer simulations.
+          const tryShot = (a, pw) => {
+            const r = this.sim(w, wd, a, pw); if (!r) return; let e = dist(r.x, r.y, tx, ty); if (r.hit === tg) e = 0; else if (r.hit && r.hit.team === w.team) e = 1e8;
             const selfD = dist(r.x, r.y, w.x, w.y - 30); const blast = wd.proj.blast || 12; if (selfD < blast + 36 && wd.type !== 'burst') e += 400;
             if (e < bestE) { bestE = e; ba = a; bp = pw; hitT = r.hit === tg; }
+          };
+          const coarseP = charge ? [powers[0], powers[2], powers[4], powers[6], powers[8], powers[9]] : powers;
+          for (let a = -50; a <= 80; a += 7.5) for (const pw of coarseP) { if (performance.now() > this._dl) yield; tryShot(a, pw); }
+          if (bestE < 1e9) {
+            const a0 = ba, pi = Math.max(0, powers.indexOf(bp)), plo = charge ? Math.max(0, pi - 2) : 0, phi = charge ? Math.min(powers.length - 1, pi + 2) : 0;
+            for (let a = Math.max(-50, a0 - 7.5); a <= Math.min(80, a0 + 7.5); a += 2.5) for (let k = plo; k <= phi; k++) { if (performance.now() > this._dl) yield; tryShot(a, powers[k]); }
           }
           const tol = (wd.proj.blast || 12) + (wd.type === 'timed' ? 4 : 10);
           if (bestE <= tol + 10) cand = { wd, rel: ba, power: bp, score: bestE * .4 - (wd.proj.dmg || 10) * (wd.type === 'burst' ? (wd.shots || 1) * .35 : 1) * (wd.pellets ? 2 : 1) - (hitT ? 12 : 0) + (wd.type === 'timed' ? 10 : 0) };
@@ -61,6 +71,15 @@ const AI = {
     w.face = faceBefore;
     if (best) { best.rel += rnd(-er, er); best.power = clamp(best.power * (1 + rnd(-ep, ep)), .1, .96); }
     return best;
+  },
+  think(w) { const g = this.thinkGen(w); this._dl = Infinity; let r; do { r = g.next(); } while (!r.done); return r.value; },   // whole thing at once (old behaviour)
+  postThink(w) {   // what the CPU does with the shot it found (unchanged code, moved out of update())
+      if (this.plan) { this.st = 'aim'; w.face = this.plan.face; const t = curTeam(); t.sel = WEAPONS.indexOf(this.plan.wd); this.t = 0; }
+      else if (G.timer < 420 || this.thinks > 5) { // desperate shot with whatever is available
+        const e = aliveWorms().filter(x => x.team !== w.team)[0], fb = WEAPONS.find(x => curTeam().ammo[x.id] > 0) || WEAPONS[0]; if (e) { this.plan = { wd: fb, rel: 20, power: 1, face: e.x > w.x ? 1 : -1 }; this.st = 'aim'; w.face = this.plan.face; curTeam().sel = WEAPONS.indexOf(fb); }   // desperate shot with the weapon this team really owns (never a locked one)
+      } else { this.st = 'move'; this.moved = 0; this.t = 70 + rint(0, 40); const e = aliveWorms().filter(x => x.team !== w.team).sort((a, b) => dist(w.x, w.y, a.x, a.y) - dist(w.x, w.y, b.x, b.y))[0]; this.dir = e && e.x < w.x ? -1 : 1;
+        if (isBoss(w)) { if (!this.bdir) this.bdir = this.dir; else if (this.thinks % 2 === 0) this.bdir = -this.bdir; this.dir = this.bdir; this.t = 30 + rint(0, 25); }   // boss: short steps in either direction, re-aiming after each one (never just backing off)
+      }
   },
   // ---- boss safety: is there a drop (cliff / pit / sea) within the boss's reach on this side? ----
   edgeNear(w, dir) {
@@ -154,7 +173,9 @@ const AI = {
     if (G.phase !== 'aim') { this.reset(); return; }
     if (w.state !== 'ground') { I.left = I.right = false; return; }
     if (this.st === 'think') {
-      this.reset(); if (this.t-- > 0) return;
+      this.reset();
+      if (this._tg) { this._dl = performance.now() + 6; const r1 = this._tg.next(); if (!r1.done) return; this._tg = null; this.thinks++; this.plan = r1.value; this.postThink(w); return; }   // still thinking from the last frame
+      if (this.t-- > 0) return;
       if (w.rob.b3 && BOSS3.think(w, this)) return;   // HEROIC third bosses: their own turn scripts (hop / slash / charge / lightning), see boss3.js
       if (isBoss(w)) { const fl = this.edgeFlee(w); if (fl) { this.st = 'flee'; this.dir = fl; this.t = 150; this.stuck = 0; this.lastX = w.x; showBanner('⚠ ' + w.name + ' backs away from the edge', '#ffb347'); return; } }   // boss near a fall: step away from it first
       if (isBoss(w) && bossStompTargets(w).length && !(this.bspecial && !this.bdone) && !(w.flyOff > 20)) { this.st = 'stomp'; this.t = 0; w.stompT = 0; showBanner('⚠ ' + w.name + ' raises a foot…', '#ff4a4a'); return; }   // boss: a player is too close, stomp instead of shooting
@@ -170,14 +191,10 @@ const AI = {
         if (sp === 'fly') { w.flyGoal = 150; w.spMul = SPECIAL_MUL; this.st = 'flyup'; this.t = 0; showBanner('⚠ ' + w.name + ' takes to the air!', '#ff7a3a'); return; }
         this.st = 'special'; w.spT = 0; w.actF = 0; showBanner('⚠ ' + w.name + (sp === 'roar' ? ' takes a deep breath…' : sp === 'jump' ? ' crouches to jump…' : ' raises both hands…'), '#ff4a4a'); return;
       }
-      this.thinks++;
-      this.plan = this.think(w);
-      if (this.plan) { this.st = 'aim'; w.face = this.plan.face; const t = curTeam(); t.sel = WEAPONS.indexOf(this.plan.wd); this.t = 0; }
-      else if (G.timer < 420 || this.thinks > 5) { // desperate shot with whatever is available
-        const e = aliveWorms().filter(x => x.team !== w.team)[0], fb = WEAPONS.find(x => curTeam().ammo[x.id] > 0) || WEAPONS[0]; if (e) { this.plan = { wd: fb, rel: 20, power: 1, face: e.x > w.x ? 1 : -1 }; this.st = 'aim'; w.face = this.plan.face; curTeam().sel = WEAPONS.indexOf(fb); }   // desperate shot with the weapon this team really owns (never a locked one)
-      } else { this.st = 'move'; this.moved = 0; this.t = 70 + rint(0, 40); const e = aliveWorms().filter(x => x.team !== w.team).sort((a, b) => dist(w.x, w.y, a.x, a.y) - dist(w.x, w.y, b.x, b.y))[0]; this.dir = e && e.x < w.x ? -1 : 1;
-        if (isBoss(w)) { if (!this.bdir) this.bdir = this.dir; else if (this.thinks % 2 === 0) this.bdir = -this.bdir; this.dir = this.bdir; this.t = 30 + rint(0, 25); }   // boss: short steps in either direction, re-aiming after each one (never just backing off)
-      }
+      this._tg = this.thinkGen(w); this._dl = performance.now() + 6; const r0 = this._tg.next();   // the CPU 'thinks' a little every frame (6 ms) instead of freezing the game for seconds
+      if (!r0.done) return;
+      this._tg = null; this.thinks++; this.plan = r0.value;
+      this.postThink(w);
     } else if (this.st === 'flee') {
       if (this.t-- <= 0 || !this.edgeNear(w, -this.dir) && !this.edgeNear(w, this.dir) || this.edgeNear(w, this.dir)) { this.reset(); this.st = 'think'; this.t = 25; return; }
       I.left = this.dir < 0; I.right = this.dir > 0; if (Math.abs(w.x - this.lastX) < .2) this.stuck++; else this.stuck = 0; this.lastX = w.x; if (this.stuck > 14) { I.jump = true; this.stuck = 0; }
