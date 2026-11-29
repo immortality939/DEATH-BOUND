@@ -223,26 +223,28 @@ cv.addEventListener('wheel', e => { if (G.mode === 'play') { G.cam.mul = clamp(G
 
 // ---------------- main loop ----------------
 // AUTO PICTURE SHARPNESS: the game canvas is drawn at DPR_CAP x the screen size (max 2). Drawing cost is per pixel, so on a phone that cannot hold ~60 fps at that size
-// every frame took >16.7 ms = shown at 33 ms = "feels like 30 fps". The loop below now steps DPR_CAP down (2 -> 1.75 -> 1.5 -> 1.25 -> 1) while the game stays under ~45 fps,
+// every frame took >16.7 ms = shown at 33 ms = "feels like 30 fps". The loop below now steps DPR_CAP down (starts at 1.5, then 1.25 -> 1) while the game stays under ~52 fps,
 // and remembers it, so a slow phone becomes smooth in a few seconds instead of staying laggy. It never goes up by itself, so it cannot flip-flop.
-let DPR_CAP = Math.min(2, Math.max(1, +store.get('dprcap', 2) || 2)), slowN = 0, frameN = 0;
+let DPR_CAP = Math.min(2, Math.max(1, +store.get('dprcap2', 1.5) || 1.5)), slowN = 0, frameN = 0, rfEma = 16.7, rfSkip = 0;
 function resize() { const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP); cv.width = Math.max(320, Math.floor(innerWidth * dpr)); cv.height = Math.max(240, Math.floor(innerHeight * dpr)); }
 addEventListener('resize', resize); resize();
 let last = performance.now(), acc = 0, menuT = 0;
 function loop(now) {
   const dt = Math.min(100, now - last); last = now; acc += dt;
   if (G.mode === 'play' && !UI.paused && !document.hidden) {   // measure the real frame rate while a battle runs
-    if (dt > 22) slowN++; if (++frameN >= 90) {
-      if (slowN >= 54 && DPR_CAP > 1 && (window.devicePixelRatio || 1) > 1.01) { DPR_CAP = Math.max(1, DPR_CAP - .25); store.set('dprcap', DPR_CAP); resize(); }
+    if (dt > 19) slowN++; if (++frameN >= 60) {
+      if (slowN >= 30 && DPR_CAP > 1 && (window.devicePixelRatio || 1) > 1.01) { DPR_CAP = Math.max(1, DPR_CAP - .25); store.set('dprcap2', DPR_CAP); resize(); }
       slowN = frameN = 0;
     }
   } else { slowN = frameN = 0; }
   if (G.mode === 'play' || G.mode === 'over') {
     while (acc >= 16.667) { acc -= 16.667; if (!UI.paused) updateGame(); }
-    if (G.terrain) renderGame(ctx, cv.width, cv.height);
+    rfEma += (Math.min(dt, 40) - rfEma) * .05;   // 100/120 Hz screens: draw every 2nd screen refresh (60 drawings/s are plenty; 120 just heat the phone) - same idea as Metal War's MAX_FPS
+    if (G.terrain && !(rfEma < 9.5 && (rfSkip ^= 1))) renderGame(ctx, cv.width, cv.height);
     if (G.mode === 'play' && !UI.paused && ++UI.hudT % 3 === 0) UI.hud();
     UI.meter();
   } else {
+    if (typeof BGC !== 'undefined' && BGC.m.size) BGC.m.clear();   // free the background copies when no battle is on screen
     acc = 0; // menu scene is a static image + CSS sprites (#menufx); nothing is drawn per frame here
   }
   requestAnimationFrame(loop);
