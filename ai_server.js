@@ -1,31 +1,48 @@
 /* ONLINE VERSION of ai.js - upload this file to GitHub (online game only).
    The offline app keeps using ai.js. Edit the two files separately on purpose. */ 
 'use strict';
+// How long (ms) the CPU may think per frame. ONLINE: unlimited = the CPU thinks in ONE go. The online Adventure runs the same fight on every phone frame by frame (lock-step); thinking over a number of frames that depends on how fast each phone is would put the phones out of sync.
+const AI_SLICE_MS = Infinity;
 const AI = {
   input: { left: false, right: false, up: false, down: false, fire: false, firePressed: false, jump: false, flip: false, fast: true },
   plan: null, st: 'think', t: 0, moved: 0, thinks: 0, lastX: 0, stuck: 0, bdir: 0,
   err: [[6, .16], [2.6, .07], [.8, .025]],
   reset() { const i = this.input; i.left = i.right = i.up = i.down = i.fire = i.firePressed = i.jump = i.flip = false; },
-  begin(w) { this.reset(); this.plan = null; this.st = 'think'; this.t = 40 + rint(0, 40); this.thinks = 0; this.moved = 0; this.stuck = 0; this.lastX = w.x; this.bdir = 0; this.bmoved = false; w.bt = (w.bt | 0) + 1; w.spMul = 0; this.bdone = false; this.b3hop = false; this.b3done = false; this.bspecial = !!(isBoss(w) && w.rob.spec && w.bt % SPECIAL_EVERY === 0); },   // every 3rd boss turn = its special move
+  begin(w) { this._g = null; this.reset(); this.plan = null; this.st = 'think'; this.t = 40 + rint(0, 40); this.thinks = 0; this.moved = 0; this.stuck = 0; this.lastX = w.x; this.bdir = 0; this.bmoved = false; w.bt = (w.bt | 0) + 1; w.spMul = 0; this.bdone = false; this.b3hop = false; this.b3done = false; this.bspecial = !!(isBoss(w) && w.rob.spec && w.bt % SPECIAL_EVERY === 0); },   // every 3rd boss turn = its special move
   // simulate a projectile shot and return where it ends
+  // PERFORMANCE: bodyShapes() goes through ~13 stacked boss wrappers; calling it at every step of every simulated shot (hundreds of thousands of times per think) froze the game for seconds.
+  // prep() reads every worm's shapes ONCE (a worm does not move while the CPU thinks) and sim() only does a bounding-box test + the same ellipse test (pad 2, same result as onBody(t, x, y, 2)).
+  prep() {
+    const L = []; for (const t of G.worms) { if (t.state === 'dead' || t.state === 'drown') continue; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const sh = bodyShapes(t).map(([cx, cy, rx, ry]) => { rx += 2; ry += 2; if (cx - rx < x0) x0 = cx - rx; if (cx + rx > x1) x1 = cx + rx; if (cy - ry < y0) y0 = cy - ry; if (cy + ry > y1) y1 = cy + ry; return [cx, cy, rx, ry]; }); L.push({ t, sh, x0, x1, y0, y1 }); }
+    this._sh = L;
+  },
   sim(w, wd, rel, power) {
     const pr = wd.proj, save = w.aim; w.aim = rel; const [mx, my] = muzzleWorld(w, wd), d = aimDir(w); w.aim = save;
     const sp = Array.isArray(pr.speed) ? powSpeed(pr.speed[0], pr.speed[1], power) : pr.speed;
-    let x = mx, y = my, vx = d[0] * sp, vy = d[1] * sp; const T = G.terrain, wa = pr.wind ? windAcc() * pr.wind : 0;
+    let x = mx, y = my, vx = d[0] * sp, vy = d[1] * sp; const T = G.terrain, wa = pr.wind ? windAcc() * pr.wind : 0, SH = this._sh || (this.prep(), this._sh), nS = SH.length, gg = pr.g || 0;
+    const xMin = -100 - sideExt(), xMax = WORLD_W + 100 + sideExt();
     for (let i = 0; i < 700; i++) {
-      vx += wa; vy += pr.g || 0; const n = Math.max(1, Math.ceil(Math.hypot(vx, vy) / 3));
+      vx += wa; vy += gg; const n = Math.max(1, Math.ceil(Math.hypot(vx, vy) / 3)), sx = vx / n, sy = vy / n;
       for (let k = 0; k < n; k++) {
-        x += vx / n; y += vy / n;
+        x += sx; y += sy;
         if (T.solid(x, y)) return { x, y, hit: null };
-        for (const t of G.worms) { if (t.state === 'dead' || t.state === 'drown') continue; if (t === w && i < 8) continue; if (onBody(t, x, y, 2)) return { x, y, hit: t }; }
-        if (y > WATER_Y || x < -100 - sideExt() || x > WORLD_W + 100 + sideExt()) return { x, y, hit: null, out: true };
+        for (let q = 0; q < nS; q++) { const e = SH[q]; if (x < e.x0 || x > e.x1 || y < e.y0 || y > e.y1) continue; if (e.t === w && i < 8) continue; const sh = e.sh; for (let z = 0; z < sh.length; z++) { const c = sh[z], dx = (x - c[0]) / c[2], dy = (y - c[1]) / c[3]; if (dx * dx + dy * dy <= 1) return { x, y, hit: e.t }; } }
+        if (y > WATER_Y || x < xMin || x > xMax) return { x, y, hit: null, out: true };
       }
       if (y < -1200) return null;
     }
     return null;
   },
   los(x1, y1, x2, y2) { const T = G.terrain, n = Math.ceil(dist(x1, y1, x2, y2) / 4); for (let i = 1; i < n; i++) if (T.solid(lerp(x1, x2, i / n), lerp(y1, y2, i / n))) return false; return true; },
-  think(w) {
+  think(w) { const g = this.thinkG(w); let r; do r = g.next(); while (!r.done); return r.value; },   // same as before: runs to the end at once (kept for any caller that needs the answer right now)
+  // The CPU shot search is a generator: update() runs it for a few milliseconds per frame (runThink), so a slow phone never freezes while the CPU is thinking.
+  runThink(w, ms = AI_SLICE_MS) {
+    const g = this._g, fb = w.face, t0 = performance.now(); if (this._tf != null) w.face = this._tf; let r;
+    try { do r = g.next(); while (!r.done && performance.now() - t0 < ms); } finally { this._tf = w.face; w.face = fb; }
+    return r;
+  },
+  *thinkG(w) {
+    this.prep();
     const team = G.teams[w.team], enemies = aliveWorms().filter(e => e.team !== w.team);
     if (!enemies.length) return null;
     enemies.sort((a, b) => dist(w.x, w.y, a.x, a.y) * (1 + a.hp / 200) - dist(w.x, w.y, b.x, b.y) * (1 + b.hp / 200));
@@ -48,6 +65,7 @@ const AI = {
         } else if (wd.proj && wd.proj.speed) {
           const charge = !!wd.charge, powers = charge ? [.3, .38, .46, .54, .62, .7, .78, .86, .94, .96] : [1]; let bestE = 1e9, ba = 0, bp = 1, hitT = false;
           for (let a = -50; a <= 80; a += 2.5) for (const pw of powers) {
+            if (pw === powers[0]) yield;
             const r = this.sim(w, wd, a, pw); if (!r) continue; let e = dist(r.x, r.y, tx, ty); if (r.hit === tg) e = 0; else if (r.hit && r.hit.team === w.team) e = 1e8;
             const selfD = dist(r.x, r.y, w.x, w.y - 30); const blast = wd.proj.blast || 12; if (selfD < blast + 36 && wd.type !== 'burst') e += 400;
             if (e < bestE) { bestE = e; ba = a; bp = pw; hitT = r.hit === tg; }
@@ -58,7 +76,7 @@ const AI = {
         if (cand) { cand.tg = tg; cand.face = w.face; cand.score += Math.random() * 14; if (G.diff === 0) cand.score += Math.random() * 60; if (!best || cand.score < best.score) best = cand; }
       }
     }
-    w.face = faceBefore;
+    w.face = faceBefore; this._sh = null;
     if (best) { best.rel += rnd(-er, er); best.power = clamp(best.power * (1 + rnd(-ep, ep)), .1, .96); }
     return best;
   },
@@ -148,13 +166,22 @@ const AI = {
     if (Math.abs(w.x - (w.lx == null ? w.x - 9 : w.lx)) < .2) w.mstuck = (w.mstuck | 0) + 1; else w.mstuck = 0; w.lx = w.x;
     if (w.mstuck > 10) { I.jump = true; w.mstuck = 0; }   // blocked by a ledge or crater edge: hop
   },
+  afterPlan(w) {   // what to do with the answer of the shot search
+    if (this.plan) { this.st = 'aim'; w.face = this.plan.face; const t = curTeam(); t.sel = WEAPONS.indexOf(this.plan.wd); this.t = 0; }
+    else if (G.timer < 420 || this.thinks > 5) { // desperate shot with whatever is available
+      const e = aliveWorms().filter(x => x.team !== w.team)[0], fb = WEAPONS.find(x => curTeam().ammo[x.id] > 0) || WEAPONS[0]; if (e) { this.plan = { wd: fb, rel: 20, power: 1, face: e.x > w.x ? 1 : -1 }; this.st = 'aim'; w.face = this.plan.face; curTeam().sel = WEAPONS.indexOf(fb); }   // desperate shot with the weapon this team really owns (never a locked one)
+    } else { this.st = 'move'; this.moved = 0; this.t = 70 + rint(0, 40); const e = aliveWorms().filter(x => x.team !== w.team).sort((a, b) => dist(w.x, w.y, a.x, a.y) - dist(w.x, w.y, b.x, b.y))[0]; this.dir = e && e.x < w.x ? -1 : 1;
+      if (isBoss(w)) { if (!this.bdir) this.bdir = this.dir; else if (this.thinks % 2 === 0) this.bdir = -this.bdir; this.dir = this.bdir; this.t = 30 + rint(0, 25); }   // boss: short steps in either direction, re-aiming after each one (never just backing off)
+    }
+  },
   update(w) {
     if (w.minion) { this.minion(w); return; }
     const I = this.input; I.firePressed = false; if (G.phase === 'retreat') { this.retreat(w); return; }
     if (G.phase !== 'aim') { this.reset(); return; }
     if (w.state !== 'ground') { I.left = I.right = false; return; }
     if (this.st === 'think') {
-      this.reset(); if (this.t-- > 0) return;
+      this.reset(); if (this._g) { const rr = this.runThink(w); if (!rr.done) return; this._g = null; this.plan = rr.value; this.afterPlan(w); return; }   // still thinking: continue next frame
+      if (this.t-- > 0) return;
       if (w.rob.b3 && BOSS3.think(w, this)) return;   // HEROIC third bosses: their own turn scripts (hop / slash / charge / lightning), see boss3.js
       if (isBoss(w)) { const fl = this.edgeFlee(w); if (fl) { this.st = 'flee'; this.dir = fl; this.t = 150; this.stuck = 0; this.lastX = w.x; showBanner('⚠ ' + w.name + ' backs away from the edge', '#ffb347'); return; } }   // boss near a fall: step away from it first
       if (isBoss(w) && bossStompTargets(w).length && !(this.bspecial && !this.bdone) && !(w.flyOff > 20)) { this.st = 'stomp'; this.t = 0; w.stompT = 0; showBanner('⚠ ' + w.name + ' raises a foot…', '#ff4a4a'); return; }   // boss: a player is too close, stomp instead of shooting
@@ -171,13 +198,8 @@ const AI = {
         this.st = 'special'; w.spT = 0; w.actF = 0; showBanner('⚠ ' + w.name + (sp === 'roar' ? ' takes a deep breath…' : sp === 'jump' ? ' crouches to jump…' : ' raises both hands…'), '#ff4a4a'); return;
       }
       this.thinks++;
-      this.plan = this.think(w);
-      if (this.plan) { this.st = 'aim'; w.face = this.plan.face; const t = curTeam(); t.sel = WEAPONS.indexOf(this.plan.wd); this.t = 0; }
-      else if (G.timer < 420 || this.thinks > 5) { // desperate shot with whatever is available
-        const e = aliveWorms().filter(x => x.team !== w.team)[0], fb = WEAPONS.find(x => curTeam().ammo[x.id] > 0) || WEAPONS[0]; if (e) { this.plan = { wd: fb, rel: 20, power: 1, face: e.x > w.x ? 1 : -1 }; this.st = 'aim'; w.face = this.plan.face; curTeam().sel = WEAPONS.indexOf(fb); }   // desperate shot with the weapon this team really owns (never a locked one)
-      } else { this.st = 'move'; this.moved = 0; this.t = 70 + rint(0, 40); const e = aliveWorms().filter(x => x.team !== w.team).sort((a, b) => dist(w.x, w.y, a.x, a.y) - dist(w.x, w.y, b.x, b.y))[0]; this.dir = e && e.x < w.x ? -1 : 1;
-        if (isBoss(w)) { if (!this.bdir) this.bdir = this.dir; else if (this.thinks % 2 === 0) this.bdir = -this.bdir; this.dir = this.bdir; this.t = 30 + rint(0, 25); }   // boss: short steps in either direction, re-aiming after each one (never just backing off)
-      }
+      this._g = this.thinkG(w); this._tf = null; const rr = this.runThink(w); if (!rr.done) return;   // first slice now, the rest over the next frames
+      this._g = null; this.plan = rr.value; this.afterPlan(w);
     } else if (this.st === 'flee') {
       if (this.t-- <= 0 || !this.edgeNear(w, -this.dir) && !this.edgeNear(w, this.dir) || this.edgeNear(w, this.dir)) { this.reset(); this.st = 'think'; this.t = 25; return; }
       I.left = this.dir < 0; I.right = this.dir > 0; if (Math.abs(w.x - this.lastX) < .2) this.stuck++; else this.stuck = 0; this.lastX = w.x; if (this.stuck > 14) { I.jump = true; this.stuck = 0; }

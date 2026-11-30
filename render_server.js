@@ -314,6 +314,13 @@ function drawCrate(ctx, c, t) {
   if (spr) { const imm = getImg(spr.file) || (Assets.img[spr.file] ? null : null); if (imm) ctx.drawImage(imm, -30, -62, 60, 67.5); }
   ctx.restore();
 }
+// PERFORMANCE: the ground pictures are big (map 2800x1000, Adventure 'under' picture 3600x1300). Drawing them whole every frame made phones draw ~4x more pixels than the screen shows.
+// blitView() draws only the part of a 1:1 picture that is inside the camera view (same picture, same place, same result).
+function blitView(ctx, im, ox, oy, x0, y0, x1, y1) {
+  const sx = Math.max(0, Math.floor(x0 - ox)), sy = Math.max(0, Math.floor(y0 - oy)), ex = Math.min(im.width, Math.ceil(x1 - ox)), ey = Math.min(im.height, Math.ceil(y1 - oy));
+  if (ex <= sx || ey <= sy) return;
+  ctx.drawImage(im, sx, sy, ex - sx, ey - sy, ox + sx, oy + sy, ex - sx, ey - sy);
+}
 function renderGame(ctx, W, H) {
   const t = G.frame, c = G.cam, z = (H / 600) * c.mul * (W < 700 ? .85 : 1);
   const EM = G.terrain && G.terrain.under ? EDGE_EXT - 20 : 120;   // Adventure: the camera can follow a robot onto the ground beside the map
@@ -322,8 +329,12 @@ function renderGame(ctx, W, H) {
   VIEW = { z, cx, cy, W, H };
   drawBackground(ctx, W, H, G.theme, cx, cy, z);
   ctx.save(); ctx.translate(W / 2 - cx * z + shx, H / 2 - cy * z + shy); ctx.scale(z, z);
-  if (G.terrain.under) ctx.drawImage(G.terrain.under, -G.terrain.underX, 0);   // Adventure: ground under / beside the map
-  ctx.drawImage(G.terrain.canvas, 0, 0);
+  { const pad = 34 / z + 2, vx0 = cx - W / 2 / z - pad, vx1 = cx + W / 2 / z + pad, vy0 = cy - H / 2 / z - pad, vy1 = cy + H / 2 / z + pad;   // camera view in world px (+ room for the screen shake)
+    if (G.terrain.under) { const T = G.terrain, ox = -T.underX;   // Adventure: ground beside / below the map. The middle of this picture is empty (the map itself is drawn on top), so only the 3 strips are drawn, and only when the camera can see them
+      blitView(ctx, T.under, ox, 0, vx0, vy0, Math.min(vx1, 0), vy1);                                   // left of the map
+      blitView(ctx, T.under, ox, 0, Math.max(vx0, T.W), vy0, vx1, vy1);                                 // right of the map
+      blitView(ctx, T.under, ox, 0, Math.max(vx0, 0), Math.max(vy0, T.H), Math.min(vx1, T.W), vy1); }   // below the map
+    blitView(ctx, G.terrain.canvas, 0, 0, vx0, vy0, vx1, vy1); }
   for (const cr of G.crates) drawCrate(ctx, cr, t);
   for (const p of G.projs) if (p.kind === 'mine' || p.kind === 'timed') drawProj(ctx, p, t);
   for (const w of G.worms) drawWorm(ctx, w, w === G.activeWorm || !!(G.swarm && w.minion && G.swarm.includes(w) && !w.done), t);

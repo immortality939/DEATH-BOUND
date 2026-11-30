@@ -35,3 +35,11 @@ window.addEventListener('load', () => {
   };
 });
 console.log('loadfix.js loaded - stages never hang on a missing picture');
+
+// PRE-DECODE: a picture is only decoded the first time it is drawn, which made the first seconds of every fight hitch (the 2800x1000 map decodes inside newGame, the robot / effect sheets while you play).
+// prewarmImages() decodes the pictures a fight needs on the loading screen (off the main thread). Never waits longer than maxMs, never fails.
+window.prewarmImages = function (paths, maxMs) {
+  const seen = new Set(), jobs = [];
+  for (const p of paths || []) { if (!p || seen.has(p)) continue; seen.add(p); const e = Assets.img[p], im = e && e.im; if (im && im.decode && im.tagName === 'IMG') jobs.push(im.decode().catch(() => { })); }
+  return Promise.race([Promise.all(jobs), new Promise(r => setTimeout(r, maxMs || 2500))]);
+};

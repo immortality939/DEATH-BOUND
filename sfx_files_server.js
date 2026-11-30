@@ -73,16 +73,23 @@
       } catch (e) { rej(0); }
     }).catch(() => typeof fetch === 'function' ? fetch(url).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }) : Promise.reject(0));
   }
-  function load(key) {
-    const f = FILES[key]; if (!f || ST[key]) return; const st = ST[key] = { buf: null, el: null, ready: false };
+  // PERFORMANCE: the ~90 sound files used to be fetched + decoded ALL AT ONCE at the moment the first fight started (fresh install = nothing cached yet), which stalled the start and hurt the frame rate.
+  // Now: the audio engine starts on the very first tap in the menus, and the files load 2 at a time with short pauses (Q below). A sound that is needed before it is loaded jumps to the front of the line
+  // (until it is ready the old synthesised sound plays, as before).
+  const Q = []; let busy = 0;
+  const pump = () => { while (busy < 2 && Q.length) { const k = Q.shift(); busy++; load(k, () => { busy--; setTimeout(pump, (typeof G !== 'undefined' && G.mode === 'play') ? 160 : 40); }); } };
+  const bump = key => { const i = Q.indexOf(key); if (i > 0) { Q.splice(i, 1); Q.unshift(key); } };
+  function load(key, done) {
+    const f = FILES[key]; if (!f || ST[key]) { done && done(); return; } const st = ST[key] = { buf: null, el: null, ready: false };
+    let fin = false; const end = () => { if (!fin) { fin = true; done && done(); } };
     const ctx = Snd.ctx;
     const tryBase = i => {
-      if (!ctx || i >= BASES.length) return viaElement(st, f);
+      if (!ctx || i >= BASES.length) { end(); return viaElement(st, f); }
       getBytes(BASES[i] + encodeURI(DIR + f))
         .then(ab => new Promise((res, rej) => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }))
         .then(buf => {
           let pk = 0; for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let k = 0; k < d.length; k += 8) { const v = d[k] < 0 ? -d[k] : d[k]; if (v > pk) pk = v; } }
-          st.peak = pk; st.buf = buf; st.ready = true;   // peak is used below so a very loud file can never clip
+          st.peak = pk; st.buf = buf; st.ready = true; end();   // peak is used below so a very loud file can never clip
         })
         .catch(() => tryBase(i + 1));
     };
@@ -90,7 +97,8 @@
   }
   let loaded = false;
   const _init = Snd.init;
-  Snd.init = function () { _init.apply(this, arguments); if (!loaded && this.ctx) { loaded = true; Object.keys(FILES).forEach(load); } };
+  Snd.init = function () { _init.apply(this, arguments); if (!loaded && this.ctx) { loaded = true; const first = ['btn_all', 'btn_back', 'common_shoot', 'common_hit', 'robo_jump', 'powering_up']; Q.push(...first.filter(k => FILES[k]), ...Object.keys(FILES).filter(k => !first.includes(k))); pump(); } };
+  ['pointerup', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, function () { try { Snd.init(); } catch (e) { } }, { once: true, passive: true, capture: true }));   // first tap in the menu = audio engine + sound loading start now, not when the fight starts
 
   // Snd.stopFile('<key>', fadeSeconds): stops a long file that is still playing (a short fade so it does not click). Used for the Divine Heal shoot sound when the heal lands, and the POW charge sound
   Snd.stopFile = function (key, fade) {
@@ -99,7 +107,7 @@
   };
   Snd.has = function (key) { const st = ST[key]; return !!(st && st.ready); };
   Snd.file = function (key, vol) {
-    const st = ST[key]; if (!st || !st.ready) return false;
+    const st = ST[key]; if (!st) { bump(key); return false; } if (!st.ready) return false;
     if (this.muted) return true;   // muted: nothing should play, and the old sound must not play either
     try {
       if (st.buf && this.ctx) { const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = st.buf; let gn = GAIN[key] || DEF_GAIN; if (st.peak && st.peak * gn * .5 > .95) gn = .95 / (st.peak * .5);   // keep loud files under full scale
