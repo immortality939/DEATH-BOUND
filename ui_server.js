@@ -102,6 +102,7 @@ const UI = {
     await Promise.all(themes.flatMap(t => ['sky', 'far', 'mid', 'near'].map(l => loadImage(Assets.bg[t][l]))));
     await Promise.all(Assets.robots.robots.map(r => loadImage(r.sheet)));
     if (mp.img) await loadImage(mp.img).catch(() => { });   // the map picture
+    await prewarmImages([mp.img, Assets.fx.explosion_big && Assets.fx.explosion_big.file, Assets.fx.explosion_small && Assets.fx.explosion_small.file].concat(themes.flatMap(t => ['sky', 'far', 'mid', 'near'].map(l => Assets.bg[t][l])), [...used].flatMap(k => [Assets.robots.robots[k].sheet, Assets.robots.robots[k].death])));
     await new Promise(r => setTimeout(r, 30));
     newGame({ teams: S.teams.slice(0, S.nT), per: S.per, diff: S.diff, theme: sky, map: mp });
     this.show('game'); this.lastSig = '';
@@ -216,14 +217,45 @@ $('bAgain').onclick = () => { $('over').hidden = true; if (typeof Adventure !== 
 cv.addEventListener('wheel', e => { if (G.mode === 'play') { G.cam.mul = clamp(G.cam.mul * (e.deltaY < 0 ? 1.1 : .9), .6, 2.2); e.preventDefault(); } }, { passive: false });
 
 // ---------------- main loop ----------------
-function resize() { const dpr = Math.min(window.devicePixelRatio || 1, 2); cv.width = Math.max(320, Math.floor(innerWidth * dpr)); cv.height = Math.max(240, Math.floor(innerHeight * dpr)); }
+function resize() { const dpr = window.__dgScale || Math.min(window.devicePixelRatio || 1, 2); cv.width = Math.max(320, Math.floor(innerWidth * dpr)); cv.height = Math.max(240, Math.floor(innerHeight * dpr)); }
 addEventListener('resize', resize); resize();
 let last = performance.now(), acc = 0, menuT = 0;
+// PERFORMANCE: the game logic runs at a fixed 60 steps per second, so drawing more than 60 times a second only heats the phone. On a 120 Hz screen (or 144 Hz) every 2nd screen refresh is drawn = 60 (72) pictures a second.
+// 60 Hz and 90 Hz screens draw every refresh as before. The screen speed is measured from the first 120 refreshes of the first fight.
+let rrSum = 0, rrN = 0, drawEvery = 1, drawCnt = 0;
+// DIAGNOSTIC: tap the top-left corner 5 times quickly to show/hide a small performance box (fps, draw time, logic time, worst frame, canvas size).
+const DG = { on: false, el: null, t0: performance.now(), frames: 0, draws: 0, upd: 0, ren: 0, worst: 0, steps: 0, taps: 0, tapT: 0 };
+(function () {
+  const hit = document.createElement('div');
+  hit.style.cssText = 'position:fixed;left:0;top:0;width:56px;height:56px;z-index:99999;background:transparent';
+  hit.addEventListener('pointerdown', () => {
+    const n = performance.now(); DG.taps = n - DG.tapT < 700 ? DG.taps + 1 : 1; DG.tapT = n;
+    if (DG.taps >= 5) { DG.taps = 0; DG.on = !DG.on; if (DG.el) DG.el.style.display = DG.on ? 'block' : 'none'; }
+  });
+  const el = document.createElement('pre');
+  el.style.cssText = 'position:fixed;left:60px;top:4px;z-index:99999;margin:0;padding:4px 6px;font:12px monospace;color:#0f0;background:rgba(0,0,0,.7);display:none;white-space:pre';
+  DG.el = el;
+  // tap the box itself to try other sharpness: default (2x) -> 1.5x -> 1x -> default. Only for testing; the default stays untouched.
+  el.addEventListener('pointerdown', () => { const c = window.__dgScale; window.__dgScale = !c ? 1.5 : c === 1.5 ? 1 : 0; resize(); });
+  const add = () => { document.body.appendChild(hit); document.body.appendChild(el); };
+  if (document.body) add(); else addEventListener('DOMContentLoaded', add);
+})();
+function dgReport(now) {
+  const s = (now - DG.t0) / 1000; if (s < 1) return;
+  const fm = DG.frames ? DG.frames : 1, dr = DG.draws || 1;
+  const mem = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) + 'MB' : '-';
+  DG.el.textContent = 'refresh ' + (DG.frames / s).toFixed(0) + '/s  drawn ' + (DG.draws / s).toFixed(0) + '/s  every ' + drawEvery + '\nlogic ' + (DG.upd / fm).toFixed(1) + 'ms/frame  steps ' + (DG.steps / s).toFixed(0) + '/s\ndraw cmds ' + (DG.ren / dr).toFixed(1) + 'ms  worst frame ' + DG.worst.toFixed(0) + 'ms\n[tap box = sharpness] canvas ' + cv.width + 'x' + cv.height + '  dpr ' + (window.devicePixelRatio || 1).toFixed(2) + '  heap ' + mem;
+  DG.t0 = now; DG.frames = DG.draws = DG.upd = DG.ren = DG.worst = DG.steps = 0;
+}
 function loop(now) {
-  const dt = Math.min(100, now - last); last = now; acc += dt;
+  const raw = now - last, dt = Math.min(100, raw); last = now; acc += dt;
+  if (G.mode === 'play' && rrN < 120 && raw > 2 && raw < 40) { rrSum += raw; if (++rrN === 120) drawEvery = rrSum / rrN < 9.5 ? 2 : 1; }
   if (G.mode === 'play' || G.mode === 'over') {
-    while (acc >= 16.667) { acc -= 16.667; if (!UI.paused) updateGame(); }
-    if (G.terrain) renderGame(ctx, cv.width, cv.height);
+    const t1 = DG.on ? performance.now() : 0;
+    while (acc >= 16.667) { acc -= 16.667; if (!UI.paused) updateGame(); if (DG.on) DG.steps++; }
+    const t2 = DG.on ? performance.now() : 0;
+    if (G.terrain && (drawEvery === 1 || ++drawCnt % drawEvery === 0)) { renderGame(ctx, cv.width, cv.height); if (DG.on) { DG.draws++; DG.ren += performance.now() - t2; } }
+    if (DG.on) { DG.frames++; DG.upd += t2 - t1; if (raw > DG.worst && raw < 2000) DG.worst = raw; dgReport(now); }
     if (G.mode === 'play' && !UI.paused && ++UI.hudT % 3 === 0) UI.hud();
     UI.meter();
   } else {

@@ -327,6 +327,10 @@ function renderGame(ctx, W, H) {
   let cx = clamp(c.x, W / 2 / z - EM, WORLD_W - W / 2 / z + EM), cy = clamp(c.y, H / 2 / z - 380, WORLD_H - H / 2 / z + 90);
   if (W / z > WORLD_W + 240) cx = WORLD_W / 2; const sk = c.shake; const shx = (Math.random() - .5) * sk, shy = (Math.random() - .5) * sk;
   VIEW = { z, cx, cy, W, H };
+  // PERFORMANCE: what the camera sees, in world px. Robots / shots / effects / particles that are FAR outside it are not drawn (the game still moves them every step, only the drawing is skipped).
+  // Margins are big on purpose (bosses and glows are large) so nothing pops in at the screen edge. outV() is false for anything without a number position, so such things are still drawn.
+  const VX0 = cx - W / 2 / z, VX1 = cx + W / 2 / z, VY0 = cy - H / 2 / z, VY1 = cy + H / 2 / z;
+  const outV = (x, y, pad) => x + pad < VX0 || x - pad > VX1 || y + pad < VY0 || y - pad > VY1;
   drawBackground(ctx, W, H, G.theme, cx, cy, z);
   ctx.save(); ctx.translate(W / 2 - cx * z + shx, H / 2 - cy * z + shy); ctx.scale(z, z);
   { const pad = 34 / z + 2, vx0 = cx - W / 2 / z - pad, vx1 = cx + W / 2 / z + pad, vy0 = cy - H / 2 / z - pad, vy1 = cy + H / 2 / z + pad;   // camera view in world px (+ room for the screen shake)
@@ -336,11 +340,11 @@ function renderGame(ctx, W, H) {
       blitView(ctx, T.under, ox, 0, Math.max(vx0, 0), Math.max(vy0, T.H), Math.min(vx1, T.W), vy1); }   // below the map
     blitView(ctx, G.terrain.canvas, 0, 0, vx0, vy0, vx1, vy1); }
   for (const cr of G.crates) drawCrate(ctx, cr, t);
-  for (const p of G.projs) if (p.kind === 'mine' || p.kind === 'timed') drawProj(ctx, p, t);
-  for (const w of G.worms) drawWorm(ctx, w, w === G.activeWorm || !!(G.swarm && w.minion && G.swarm.includes(w) && !w.done), t);
-  for (const p of G.projs) if (p.kind !== 'mine' && p.kind !== 'timed') drawProj(ctx, p, t);
+  for (const p of G.projs) if ((p.kind === 'mine' || p.kind === 'timed') && !outV(p.x, p.y, 500)) drawProj(ctx, p, t);
+  for (const w of G.worms) { if (outV(w.x, w.y, 1000)) continue; drawWorm(ctx, w, w === G.activeWorm || !!(G.swarm && w.minion && G.swarm.includes(w) && !w.done), t); }
+  for (const p of G.projs) if (p.kind !== 'mine' && p.kind !== 'timed' && !outV(p.x, p.y, 500)) drawProj(ctx, p, t);
   for (const b of G.beams) drawBeam(ctx, b);
-  for (const f of G.fxs) drawFx(ctx, f);
+  for (const f of G.fxs) { if (outV(f.x, f.y, 700)) continue; drawFx(ctx, f); }
   if (G.rings && G.rings.length) {   // shockwave rings of the boss specials (earthquake / roar)
     for (const rg of G.rings) { rg.age++; if (rg.age <= 0) continue; const a = 1 - rg.age / 26; if (a <= 0) continue; ctx.save(); ctx.globalAlpha = a * .85; ctx.strokeStyle = rg.col; ctx.lineWidth = 10 * a + 2; ctx.beginPath(); ctx.ellipse(rg.x, rg.y, rg.age * 26, rg.age * 7 + 6, 0, 0, 6.283); ctx.stroke(); ctx.restore(); }
     G.rings = G.rings.filter(rg => rg.age < 26);
@@ -360,7 +364,7 @@ function renderGame(ctx, W, H) {
     }
   }
   if (typeof BOSS3 !== 'undefined') BOSS3.draw(ctx);   // lightning / thunder / floor flames of the HEROIC third bosses
-  for (const p of G.parts) { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = Math.min(1, (p.life - p.t) / 15); ctx.fillStyle = Array.isArray(p.col) ? `rgb(${p.col[0]},${p.col[1]},${p.col[2]})` : p.col; ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size); ctx.restore(); }
+  for (const p of G.parts) { if (outV(p.x, p.y, 80)) continue; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = Math.min(1, (p.life - p.t) / 15); ctx.fillStyle = Array.isArray(p.col) ? `rgb(${p.col[0]},${p.col[1]},${p.col[2]})` : p.col; ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size); ctx.restore(); }
   // teleport target preview (world space, inside the camera transform)
   if (G.teleHover && G.mode === 'play' && G.phase === 'aim' && curWeapon().type === 'teleport') {
     const h = G.teleHover, w = G.activeWorm; ctx.save(); ctx.globalAlpha = .5 + Math.sin(t / 6) * .15;

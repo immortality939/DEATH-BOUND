@@ -36,10 +36,23 @@ window.addEventListener('load', () => {
 });
 console.log('loadfix.js loaded - stages never hang on a missing picture');
 
-// PRE-DECODE: a picture is only decoded the first time it is drawn, which made the first seconds of every fight hitch (the 2800x1000 map decodes inside newGame, the robot / effect sheets while you play).
-// prewarmImages() decodes the pictures a fight needs on the loading screen (off the main thread). Never waits longer than maxMs, never fails.
+// PRE-WARM: a picture is only decoded AND uploaded to the graphics chip the first time it is drawn, which made the first fights of a fresh install very slow (screen updating ~10 times/s on a weak tablet, then smooth after a few fights).
+// prewarmImages() does both steps on the loading screen: decode every picture the fight needs, then draw each one once into a hidden 2x2 canvas so the phone prepares it now. Waits at most maxMs (default 25 s), never fails.
 window.prewarmImages = function (paths, maxMs) {
-  const seen = new Set(), jobs = [];
-  for (const p of paths || []) { if (!p || seen.has(p)) continue; seen.add(p); const e = Assets.img[p], im = e && e.im; if (im && im.decode && im.tagName === 'IMG') jobs.push(im.decode().catch(() => { })); }
-  return Promise.race([Promise.all(jobs), new Promise(r => setTimeout(r, maxMs || 2500))]);
+  const limit = maxMs || 25000, t0 = performance.now(), seen = new Set(), ims = [];
+  for (const p of paths || []) { if (!p || seen.has(p)) continue; seen.add(p); const e = Assets.img[p], im = e && e.im; if (im && im.tagName === 'IMG') ims.push(im); }
+  const left = () => limit - (performance.now() - t0);
+  const decodeAll = Promise.race([Promise.all(ims.map(im => im.decode ? im.decode().catch(() => { }) : 0)), new Promise(r => setTimeout(r, limit))]);
+  return decodeAll.then(async () => {
+    let c = null;
+    try {
+      c = document.createElement('canvas'); c.width = c.height = 2; c.style.cssText = 'position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:.02;pointer-events:none;z-index:1';
+      document.body.appendChild(c); const g = c.getContext('2d');
+      for (let i = 0; i < ims.length && left() > 0; i += 3) {
+        for (let k = i; k < Math.min(i + 3, ims.length); k++) { const im = ims[k]; if (im.complete && im.naturalWidth) { try { g.clearRect(0, 0, 2, 2); g.drawImage(im, 0, 0, im.naturalWidth, im.naturalHeight, 0, 0, 2, 2); } catch (_) { } } }
+        await new Promise(r => requestAnimationFrame(() => r()));
+      }
+    } catch (_) { }
+    if (c && c.parentNode) c.parentNode.removeChild(c);
+  });
 };
