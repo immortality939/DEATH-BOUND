@@ -83,5 +83,8 @@ const MAP_SWAPS = [['ember', 'dunes'], ['marble', 'void']];
   // the LAST stages are lined up (the final boss gets the final-boss numbers; a missing slot is extrapolated: hp x1.2, armor +2 per step).
   const bal = (donor, n) => { const m = Object.keys(donor).length, out = {}; for (let i = 0; i < n; i++) { const src = i < 5 ? i : (m > n ? i + (m - n) : i); if (src < m) out[i] = donor[src].slice(); else { const l = donor[m - 1], k = src - (m - 1); out[i] = [Math.round(l[0] * Math.pow(1.2, k)), l[1] == null ? null : l[1] + 2 * k, l[2]]; } } return out; };
   for (const [a, b] of MAP_SWAPS) { if (!BAL[a] || !BAL[b]) continue; for (const d of [0, 1, 2]) { const ra = BAL[a][d], rb = BAL[b][d]; if (!ra || !rb) continue; BAL[a][d] = bal(rb, Object.keys(ra).length); BAL[b][d] = bal(ra, Object.keys(rb).length); } }
+  // HEROIC FIX: Scorpion King (Sandstorm Dunes, last heroic stage, map 4) was stronger than Temple Minotaur (Overgrown Ruins, heroic creature boss, map 5) which comes AFTER it.
+  // The two bosses swap their [hp, armor, attack] numbers so the later map has the stronger boss.
+  { const A = BAL.dunes && BAL.dunes[2], R = BAL.ruins && BAL.ruins[2]; if (A && R && A[6] && R[5]) { const t = A[6]; A[6] = R[5]; R[5] = t; } }
   console.log('mapswap.js loaded - map order: ' + ADV_MAPS.map(m => m.id).join(', '));
 })();
