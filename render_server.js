@@ -61,8 +61,9 @@ function drawWorm(ctx, w, isActive, t) {
   if (w.state === 'ground') { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(w.x, w.y + 1, 22 * sc, 5 * sc, 0, 0, 6.283); ctx.fill(); }
   const wearB = G.teams && G.teams[w.team] && G.teams[w.team].bonus, wearW = wearB && wearB.wing && typeof itemById === 'function' ? itemById(wearB.wing) : null, wearReg = wearW ? 'wings_' + wearW.look : null;   // WINGS gear: worn wings stay on the robot's back all the time
   const flying = isActive && w.state === 'air' && w.jet || isActive && G.flyMode && w.state === 'ground' && w.frozen <= 0;
-  if (flying || (wearReg && w.state !== 'drown')) {   // FLY: flapping wings behind the robot (folded-out + slow flap while Fly is selected), jet flame under the feet while flying
-    const jet = isActive && w.jet && w.state === 'air', fr = Math.floor(G.frame * (jet ? .4 : flying && G.charging ? .3 : flying ? .12 : .06));
+  if (flying || (wearReg && w.state !== 'drown') || (w.wingBot && w.state !== 'dead' && w.state !== 'drown')) {   // (w.wingBot = a Hard / Heroic winged melee bot)
+      // FLY: flapping wings behind the robot (folded-out + slow flap while Fly is selected), jet flame under the feet while flying
+    const jet = isActive && w.jet && w.state === 'air', fr = Math.floor(G.frame * (jet ? .4 : w.wingBot ? .2 : flying && G.charging ? .3 : flying ? .12 : .06));
     ctx.save(); ctx.translate(w.x, w.y - (w.flyOff || 0) - 46 * sc); ctx.scale(w.face, 1); ctx.translate(-7 * sc, jet ? 0 : -2 * sc); drawSpriteSheet(ctx, wearReg || 'fly_wings', fr, 120, 110, (jet ? .95 : .8) * sc); ctx.restore();
     if (jet) { ctx.save(); ctx.translate(w.x, w.y + 2 * sc); ctx.rotate(Math.atan2(w.vx, -w.vy) * .6); ctx.globalCompositeOperation = 'lighter'; drawSpriteSheet(ctx, 'fly_flame', fr, 48, 8, .6 * sc); ctx.restore(); }
   }

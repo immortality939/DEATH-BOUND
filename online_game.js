@@ -32,6 +32,7 @@ const OnlineUI = (() => {
 #onl{position:fixed;inset:0;z-index:50;background:#0b1020;color:#eef3ff;font-family:var(--body,sans-serif);display:flex;align-items:center;justify-content:center;overflow:hidden}
 #onl[hidden]{display:none}
 #onl .center{display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;padding:16px;box-sizing:border-box;width:100%;height:100%;overflow:auto;background:radial-gradient(ellipse at 50% 30%,#18264a,#080c18)}
+#onl .center.ldscr{background-image:var(--ldbg),radial-gradient(ellipse at 50% 30%,#18264a,#080c18);background-position:center;background-size:cover;background-repeat:no-repeat}   /* 'Please wait' / connecting screens: the loading picture */
 #onl .box{background:rgba(12,18,34,.92);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:18px 20px;max-width:min(94vw,520px);width:100%;box-sizing:border-box;text-align:center}
 #onl h2{font-family:var(--disp,sans-serif);font-weight:400;font-size:24px;margin:0 0 8px;color:#ffc15a}
 #onl p{margin:6px 0;color:#c9d4ee;font-size:16px;line-height:1.35}
@@ -474,7 +475,7 @@ const OnlineUI = (() => {
     else { root.hidden = false; go(); }
   }
 
-  const busy = msg => set(h('div', { class: 'center' }, h('div', { class: 'box' }, h('h2', null, 'Please wait'), h('p', null, msg))));
+  const busy = msg => set(h('div', { class: 'center ldscr' }, h('div', { class: 'box' }, h('h2', null, 'Please wait'), h('p', null, msg))));
 
   // ---------- 1. guest login ----------
   function welcome(err) {

@@ -9,6 +9,10 @@
 :root{--bg:#0b1020;--panel:rgba(12,18,34,.86);--panel2:rgba(22,31,56,.92);--line:rgba(255,255,255,.14);--ink:#eef3ff;--dim:#9eacc9;--accent:#ff8a2a;--accent2:#ffc15a;--cy:#4fd8ff;--bad:#ff5a4d;--good:#5be37a;--disp:'Russo One','Arial Black',Impact,sans-serif;--body:'Rajdhani','Segoe UI',system-ui,sans-serif;color-scheme:dark}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-weight:600;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
 #app{position:fixed;inset:0;background:var(--bg)}
+/* LOADING BACKGROUND (online): your picture assets/online/loading_background.webp comes from the app (APK), like every other online picture. Used by the logo loading screen below, the 'Please wait' screens (online_game.js) and the Adventure character loading screen (adventure_lobby.js) */
+:root{--ldbg:linear-gradient(rgba(8,4,20,.4),rgba(8,4,20,.64)),url(assets/online/loading_background.webp)}
+#loading{background-image:var(--ldbg),radial-gradient(ellipse at 50% 30%,#3a1766 0%,#1a0b30 55%,#07040f 100%);background-position:center;background-size:cover;background-repeat:no-repeat}
+#loading .tag{text-shadow:0 2px 8px #000}
 #splash{position:fixed;inset:0;z-index:99;background:#1a0f2a url(assets/splash_l.webp) center/cover no-repeat;transition:opacity .5s;display:flex;align-items:flex-end;justify-content:center}
 #splash.out{opacity:0;pointer-events:none}
 @media (orientation:portrait){#splash{background-image:url(assets/splash_p.webp)}}

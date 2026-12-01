@@ -182,6 +182,7 @@ function updateWorm(w) {
   const sc = w.sc || 1;
   if (w.jet && w.state !== 'air') w.jet = false;   // Fly ends the moment the robot is not in the air any more (died, drowned, rescued)
   if (w.flash > 0) w.flash--; if (w.healT > 0) w.healT--; if (w.walking > 0) w.walking--;
+  if (w.wingBot && (w.state === 'dead' || w.state === 'drown')) w.flyGoal = 0;   // a winged bot that dies comes down first
   if (w.flyGoal != null) w.flyOff = (w.flyOff || 0) + clamp(w.flyGoal - (w.flyOff || 0), -3.2, 3.2);   // flying dragons rise / land smoothly
   if (w.rob && (w.flyOff || 0) > 20 && w === G.activeWorm && w.state !== 'dead' && w.state !== 'drown' && !(w.flySndT > G.frame) && /^(boss|minion)_(frostwyrm|cinderdrake|voiddrake|lavahound)$/.test(w.rob.id) && Snd.file('wing_fly', w.minion ? .45 : 1)) w.flySndT = G.frame + 100;   // wing sound while the dragon / hound flies on its turn
   if (w.breathT > 0) w.breathT--; if (w.lunge > 0) w.lunge--;
@@ -394,7 +395,7 @@ function fireMelee(w, wd) {
   if (wd.lunge) w.lunge = 14;   // creature minions lunge forward as they smash
   const [gx, gy] = gripWorld(w), hits = []; let cxm = gx + w.face * 30, cym = gy - 6;
   for (const t of aliveWorms()) { if (t === w || bossAlly(w, t)) continue; const [cx, cy] = bodyCenter(t), dx = (cx - w.x) * w.face, dy = cy - (w.y - 40); if (dx > -14 && dx < wd.range + 20 && Math.abs(dy) < 52) hits.push(t); }
-  addFx(wd.fx, gx + w.face * 34, gy - 10, 1.05, { flip: w.face < 0 }); { const mid = (w.minion && w.rob && String(w.rob.id || '')) || ''; if (/^minion_(templemino|zenithmino)$/.test(mid)) Snd.mp3('mino_attack', .8); else if (/^minion_(stormbone|tombking)$/.test(mid)) Snd.mp3('sk_smash', .5); else Snd.play(wd.snd); }
+  addFx(wd.fx, gx + w.face * 34, gy - 10, 1.05, { flip: w.face < 0 }); { const mid = (w.minion && w.rob && String(w.rob.id || '')) || ''; if (/^minion_(templemino|zenithmino)$/.test(mid)) Snd.mp3('mino_attack', .8); else if (/^minion_(stormbone|tombking)$/.test(mid)) Snd.mp3('sk_smash', .5); else if (!(w.minion && /^(slash|axe)$/.test(wd.snd) && hitSfx('enemy_melee', 5))) Snd.play(wd.snd); }   // every other melee bot: enemy_meelee_hit.mp3 (the old synthesised swing only while the file is not loaded yet)
   const T = G.terrain; if (wd.carve) { const tx = w.x + w.face * (wd.range * .8), ty = w.y - 30; if (T.solid(tx, ty) || T.solid(w.x + w.face * 40, w.y - 10)) { T.carve(tx, ty + 6, wd.carve); debris(tx, ty, 8, 'dirt'); shake(4); } }
   const noKn = isSlimeMinion(w);   // boss stage: the small slimes push nobody around
   for (const t of hits) { hurt(t, wd.dmg); if (wd.knock && !noKn) knockWorm(t, w.face * wd.knock, -wd.knock * .55); addFx('spark_hit', t.x, t.y - 40, 1.1); shake(4); }
@@ -682,6 +683,15 @@ function bossStompStep(w) {   // called every frame while the boss stomps; retur
 
 // ---------------- boss minions: 3 melee bots in round 1, then every 2 rounds ----------------
 const MINION_EVERY = 2, MINION_COUNT = 3, MINION_MAX = 6, MINION_HP = 45, MINION_SC = .85;   // rounds between summons / bots per summon / most bots alive at once / base HP (x enemy multipliers) / size
+// ---- HARD / HEROIC: the boss's melee bots grow WINGS ----
+// They fly instead of walking (ai.js wingStep: new spot on the ground or on a floating platform, dive at a player, swing, fly off and hover somewhere else) and the wings make them stronger.
+// WING_HP / WING_DMG = x health / x damage of a winged bot on NORMAL / HARD / HEROIC. Only the robot bots of a boss stage: the creature minions (whelps, calves, imps) keep their own moves.
+const WING_HP = [1, 1.35, 1.7], WING_DMG = [1, 1.2, 1.45];
+function wingify(m) {
+  const d = (G.adv && typeof Adventure !== 'undefined') ? Adventure.diff | 0 : 0; if (d < 1 || G.minionKind) return;
+  m.wingBot = true; m.hover = true; m.name = 'Winged ' + m.name;
+  m.hp = m.maxHp = Math.round(m.hp * WING_HP[Math.min(d, 2)]); m.mw = Object.assign({}, m.mw, { dmg: Math.round(m.mw.dmg * WING_DMG[Math.min(d, 2)]) });
+}
 function summonMinions(boss) {
   const alive = G.worms.filter(w => w.minion && w.state !== 'dead' && w.state !== 'drown').length, n = Math.min(MINION_COUNT, MINION_MAX - alive); if (n <= 0) return;
   const T = G.terrain, tm = boss.team, hp = Math.max(1, Math.round(MINION_HP * (typeof ENEMY_MULT !== 'undefined' ? ENEMY_MULT : 1) * (typeof advDM === 'function' ? advDM() : 1) * (typeof BOSS_HP_MULT !== 'undefined' ? BOSS_HP_MULT : 1)));   // boss-stage mini bots have half health (BOSS_HP_MULT in adventure.js)
@@ -693,7 +703,7 @@ function summonMinions(boss) {
     const K = G.minionKind, rl = G.minionRobots.length ? G.minionRobots : [0], rob = K ? K.rob : Assets.robots.robots[rl[G.minionSeq % rl.length]], mw = K ? K.mw : MINION_WEAPONS[G.minionSeq % MINION_WEAPONS.length]; G.minionSeq++;
     const hpK = K ? Math.round(hp * (K.hpMul || 1)) : hp;
     const m = { team: tm, idx: 50 + G.minionSeq, sc: K ? K.sc : MINION_SC, name: K ? K.name : 'Minion', minion: true, hover: !!(K && K.fly), mw, rob, x: sx, y: sy - 2, vx: 0, vy: 0, hp: hpK, maxHp: hpK, face: sx < boss.x ? 1 : -1, aim: 0, state: 'air', knocked: false, bounces: 0, wf: 0, fi: 8, walkAcc: 0, walking: 0, flash: 0, frozen: 0, dt: 0, fallPeak: 0 };
-    G.worms.push(m); G.queue.push(m); made++; addFx('teleport', sx, sy - 30, 1.1);
+    wingify(m); G.worms.push(m); G.queue.push(m); made++; addFx('teleport', sx, sy - 30, 1.1);
   }
   if (made) { showBanner('⚠ ' + boss.name + ' summons ' + made + (G.minionKind ? ' ' + G.minionKind.name + 's!' : ' melee bots!'), '#ff4a4a'); Snd.play('boom', .6); shake(8); }
 }

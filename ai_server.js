@@ -121,8 +121,44 @@ const AI = {
       if (++m.ft > 40) m.done = true;
     }
   },
+  // ---- HARD / HEROIC WINGED MELEE BOTS (wingify in world.js): they never stay in one place. Every turn: (1) fly to a new spot beside the nearest player (ground OR a floating platform),
+  //      (2) dive at him and swing once, (3) fly off to another spot far from every player and hover there - so a player rarely finds a bot standing next to him ----
+  wingSpot(m, tg, near) {   // a random place to land / hover: the ground or a platform at a random x. near = beside the player, else far from every player
+    const T = G.terrain, foes = aliveWorms().filter(e => e.team !== m.team);
+    for (let k = 0; k < 14; k++) {
+      const x = near ? clamp(tg.x + (Math.random() < .5 ? -1 : 1) * rnd(90, 330), edgeLo(90), edgeHi(90)) : rnd(edgeLo(110), edgeHi(110));
+      const ys = []; for (let y0 = 0, n = 0; n < 4; n++) { const sy = T.surfaceBelow(x, y0); if (sy < 0 || sy >= WATER_Y - 40) break; ys.push(sy); let y1 = sy; while (y1 < T.H && T.solid(x, y1)) y1++; y0 = y1 + 1; }   // every surface at this x, top to bottom
+      if (!ys.length) continue;
+      const y = ys[rint(0, ys.length - 1)];
+      if (Math.abs(x - m.x) < 110 && Math.abs(y - m.y) < 40) continue;   // it must really move
+      if (!near && foes.some(f => Math.abs(f.x - x) < 230)) continue;
+      return { x, y };
+    }
+    return null;
+  },
+  wingStep(m) {
+    if (m.frozen > 0) { m.done = true; return; }
+    const foes = aliveWorms().filter(e => e.team !== m.team); if (!foes.length) { m.done = true; return; }
+    foes.sort((a, b) => Math.abs(a.x - m.x) - Math.abs(b.x - m.x)); const tg = foes[0], wd = m.mw;
+    const glide = (gx, gy, sp) => { const dx = gx - m.x, dy = gy - m.y; m.x += Math.sign(dx) * Math.min(sp, Math.abs(dx)); m.y += Math.sign(dy) * Math.min(sp * .85, Math.abs(dy)); if (Math.abs(dx) > 1.5) m.face = dx > 0 ? 1 : -1; return Math.abs(dx) < 2 && Math.abs(dy) < 2; };
+    if (m.fp == null) { m.fp = 1; m.ft = 0; m.ws = this.wingSpot(m, tg, true); m.flyGoal = rnd(50, 90); if (!m.ws) m.fp = 2; }
+    m.ft++;
+    if (m.fp === 1) {   // 1) fly to a new spot beside the nearest player
+      if (glide(m.ws.x, m.ws.y, 5.2) || m.ft > 260) { m.fp = 2; m.ft = 0; }
+    } else if (m.fp === 2) {   // 2) dive at him and swing once
+      m.flyGoal = 0; const dir = tg.x >= m.x ? 1 : -1; m.face = dir;
+      const [cx, cy] = bodyCenter(tg), dx = (cx - m.x) * dir, dy = cy - (m.y - 40);
+      if (dx < wd.range + 8 && dx > -14 && Math.abs(dy) < 46 && (m.flyOff || 0) < 10) { if (++m.mt > 8) { fireMelee(m, wd); m.fp = 3; m.ft = 0; m.ws = null; } return; }
+      glide(tg.x - dir * Math.max(10, wd.range * .55), tg.y, 5.2);
+      if (m.ft > 220) { m.fp = 3; m.ft = 0; m.ws = null; }
+    } else if (m.fp === 3) {   // 3) fly off to another spot, far from every player, and hover there
+      if (!m.ws) { m.ws = this.wingSpot(m, tg, false) || this.wingSpot(m, tg, true); m.flyGoal = rnd(40, 90); if (!m.ws) { m.done = true; return; } }
+      if (glide(m.ws.x, m.ws.y, 5) || m.ft > 260) m.done = true;
+    }
+  },
   swarmStep(m) {
     if (m.ghost) return BOSS3.ghostStep(m);   // Death Reaper's ghosts: float to a player and explode (boss3.js)
+    if (m.wingBot) return this.wingStep(m);   // Hard / Heroic winged melee bots
     if (m.hover) return this.flyStep(m);
     if (m.state !== 'ground') return;   // in the air: wait to land
     if (m.frozen > 0) { m.done = true; return; }

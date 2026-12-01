@@ -434,11 +434,11 @@ const AdvLobbyUI = (() => {
 #coopdef{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;box-sizing:border-box;text-align:center;background:rgba(6,10,22,.9);color:#eef3ff;font-family:var(--body,sans-serif)}
 #coopdef h2{margin:0;font:400 clamp(28px,6vw,48px) var(--disp,sans-serif);color:#ff6d5e}
 #coopdef p{margin:0;font-size:16px;color:#cdd7ef}
-#coopload{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(6px,2vh,14px);padding:10px 14px;box-sizing:border-box;text-align:center;background:radial-gradient(ellipse at 50% 30%,#3a1766 0%,#1a0b30 55%,#07040f 100%);color:#eef3ff;font-family:var(--body,sans-serif);touch-action:none;user-select:none;-webkit-user-select:none}
+#coopload{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(6px,2vh,14px);padding:10px 14px;box-sizing:border-box;text-align:center;background-color:#07040f;background-image:var(--ldbg),radial-gradient(ellipse at 50% 30%,#3a1766 0%,#1a0b30 55%,#07040f 100%);background-position:center;background-size:cover;background-repeat:no-repeat;text-shadow:0 2px 6px rgba(0,0,0,.85);color:#eef3ff;font-family:var(--body,sans-serif);touch-action:none;user-select:none;-webkit-user-select:none}
 #coopload h2{margin:0;font:400 clamp(20px,5vh,34px) var(--disp,sans-serif);color:#ffb23c;letter-spacing:.06em}
 #coopload .sub{font-size:clamp(11px,2.6vh,14px);color:#cdb8ee}
 #coopload .cards{display:flex;gap:clamp(8px,2vw,16px);justify-content:center;flex-wrap:wrap}
-#coopload .pc{width:clamp(104px,20vw,150px);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:8px 8px 10px;display:flex;flex-direction:column;align-items:center;gap:4px;box-sizing:border-box}
+#coopload .pc{width:clamp(104px,20vw,150px);background:rgba(14,8,34,.6);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:8px 8px 10px;display:flex;flex-direction:column;align-items:center;gap:4px;box-sizing:border-box}
 #coopload .pc img{height:clamp(54px,24vh,116px);max-width:100%;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(0,0,0,.6))}
 #coopload .pc b{font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #coopload .bar{width:100%;height:10px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
