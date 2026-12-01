@@ -186,10 +186,10 @@ WEAPONS.push(
   BOSS_W('B10_Void_Seeker', 'boss_void', "Void Seeker", "Two heavy void rockets that lock on when close.", {"dmg": 56, "blast": 68, "knock": 11, "ss": 0.68, "vol": {"count": 2, "gap": 40, "recoil": 1.4, "spread": 1}, "homing": true, "hit": "plasma_hit", "hs": 1.1}),
 );
 
-// ---- boss weapon sounds: B01..B10 each have their own shoot file (bw_shoot1..10, played once per volley), all ten share ONE hit file (bw_hit; plague bomblets play it at half volume) ----
+// ---- boss weapon sounds: B01..B10 each have their own shoot file (bw_shoot1..10, played for EVERY projectile of a volley), all ten share ONE hit file (bw_hit); the Plague Bomb's small bombs play bw_cluster (cluster scatter explosion.mp3) ----
 ['B01_Scrap_Rocket_Rack', 'B02_Glacier_Missile', 'B03_Storm_Rocket_Array', 'B04_Magma_Rocket', 'B05_Thornvine_Pods', 'B06_Scarab_Seeker', 'B07_Cyclone_Missiles', 'B08_Plague_Bomb_Rocket', 'B09_Prism_Barrage', 'B10_Void_Seeker'].forEach((id, i) => {
   const w = WEAPONS.find(x => x.id === id), p = w && w.proj; if (!p) return;
-  p.snd = 'mp3_bw_shoot' + (i + 1); p.sndOnce = true; p.hitSnd = 'bw_hit'; p.hitGap = 8; if (w.cluster) p.bombSnd = true;
+  p.snd = 'mp3_bw_shoot' + (i + 1); p.hitSnd = 'bw_hit'; p.hitGap = 8; if (w.cluster) { p.bombHit = 'bw_cluster'; p.bombGap = 4; }
 });
 
 // ===== CREATURE BOSS WEAPONS (HARD + HEROIC second boss; not robots, they breathe fire / throw things) =====
