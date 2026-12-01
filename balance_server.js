@@ -10,7 +10,7 @@
 const BAL = {
   canyon: { 0: {0:[80,null,5], 1:[85,null,0], 2:[115,null,0], 3:[115,null,23], 4:[600,15,25]},
       1: {0:[80,null,4], 1:[85,null,0], 2:[115,null,0], 3:[115,null,23], 4:[600,15,25], 5:[780,19,31], 6:[1080,23,80]},
-      2: {0:[80,null,4], 1:[85,null,0], 2:[115,null,0], 3:[115,null,23], 4:[600,15,25], 5:[1080,23,80], 6:[780,19,31]} },   // HEROIC: stage 6 = Jelly Colossus (keeps its HARD numbers 1080/23/80), stage 7 = Gutrot (keeps 780/19/31): each boss keeps its own stats after the swap
+      2: {0:[80,null,4], 1:[85,null,0], 2:[115,null,0], 3:[115,null,23], 4:[600,15,25], 5:[780,19,31], 6:[1080,23,80]} },
   glacier: { 0: {0:[100,null,13], 1:[100,null,5], 2:[120,null,14], 3:[135,null,20], 4:[900,20,30]},
       1: {0:[100,null,12], 1:[100,null,4], 2:[120,null,15], 3:[135,null,20], 4:[900,20,30], 5:[1170,24,36]},
       2: {0:[100,null,13], 1:[100,null,4], 2:[120,null,14], 3:[135,null,20], 4:[900,20,30], 5:[1170,24,36]} },
@@ -50,13 +50,38 @@ const MINION_GROW = 0.4;
     const L = _so.apply(this, arguments); if (!M || !BAL[M.id]) return L;
     d = (d == null ? this.diff : d) | 0; const B = BAL[M.id][d]; if (!B) return L;
     const key = M.id + '_' + d, mi = Math.max(0, ADV_MAPS.indexOf(M));
-    const c = CACHE[key]; if (c && c.src.length === L.length && c.src.every((s, i) => s.name === L[i].name)) return c.out;
+    const c = CACHE[key]; if (c && c.B === B && c.src.length === L.length && c.src.every((s, i) => s.name === L[i].name)) return c.out;
     const out = L.map((st, i) => {
       const b = B[i]; if (!b) return st;
       const o = Object.assign({}, st, { hp: b[0], pow: b[2] }); if (b[1] != null) o.def = b[1];
       if (o.minionKind && o.minionKind.hpMul) o.minionKind = Object.assign({}, o.minionKind, { hpMul: +(o.minionKind.hpMul * (1 + MINION_GROW * mi)).toFixed(2) });
       return o;
     });
-    CACHE[key] = { src: L, out }; return out;
+    CACHE[key] = { src: L, out, B }; return out;
   };
+})();
+
+// ===== ADVENTURE MAP ORDER SWAP =====
+// Swaps the WHOLE map (picture, stages, enemies, bosses, music, NORMAL / HARD / HEROIC) between two places of the map list.
+// This code sits at the END of balance_server.js (the last Adventure patch), so every patch that finds its map by id (slimeboss.js, balance.js, golem.js ...) already ran. Everything a map owns moves with it.
+//   Ember Forge  <->  Sandstorm Dunes   (Ember Forge is now map 6 with its King Kong ending, Sandstorm Dunes is map 4)
+//   Skyreach Terraces <-> Void Rift     (Skyreach is now map 10, Void Rift is map 7)
+// EVERYTHING that depends on the PLACE follows the place: enemy / boss stats (the BAL table is swapped below), minion health growth, agility, rewards (chips / XP / item level) and the Guardian Scroll start.
+// Change SWAPS to change the order.
+const MAP_SWAPS = [['ember', 'dunes'], ['marble', 'void']];
+(function () {
+  if (typeof ADV_MAPS === 'undefined') return;
+  const scrollSlot = ADV_MAPS.findIndex(m => m.id === Loot.SCROLL_FROM);
+  for (const [a, b] of MAP_SWAPS) {
+    const i = ADV_MAPS.findIndex(m => m.id === a), j = ADV_MAPS.findIndex(m => m.id === b);
+    if (i < 0 || j < 0 || i === j) continue;
+    const t = ADV_MAPS[i]; ADV_MAPS[i] = ADV_MAPS[j]; ADV_MAPS[j] = t;
+  }
+  if (scrollSlot >= 0 && ADV_MAPS[scrollSlot]) Loot.SCROLL_FROM = ADV_MAPS[scrollSlot].id;   // "Sandstorm Dunes and later" = from the same PLACE as before
+  // STATS FOLLOW THE PLACE (like levels): the numbers of BAL belong to a PLACE of the list, not to the map. A map moved to a later place gets the stronger numbers of that place
+  // (hp / armor / attack of every stage + boss), a map moved earlier gets the weaker ones. Stage-for-stage from the first stage; when one map has more bosses than the other
+  // the LAST stages are lined up (the final boss gets the final-boss numbers; a missing slot is extrapolated: hp x1.2, armor +2 per step).
+  const bal = (donor, n) => { const m = Object.keys(donor).length, out = {}; for (let i = 0; i < n; i++) { const src = i < 5 ? i : (m > n ? i + (m - n) : i); if (src < m) out[i] = donor[src].slice(); else { const l = donor[m - 1], k = src - (m - 1); out[i] = [Math.round(l[0] * Math.pow(1.2, k)), l[1] == null ? null : l[1] + 2 * k, l[2]]; } } return out; };
+  for (const [a, b] of MAP_SWAPS) { if (!BAL[a] || !BAL[b]) continue; for (const d of [0, 1, 2]) { const ra = BAL[a][d], rb = BAL[b][d]; if (!ra || !rb) continue; BAL[a][d] = bal(rb, Object.keys(ra).length); BAL[b][d] = bal(ra, Object.keys(rb).length); } }
+  console.log('mapswap.js loaded - map order: ' + ADV_MAPS.map(m => m.id).join(', '));
 })();
