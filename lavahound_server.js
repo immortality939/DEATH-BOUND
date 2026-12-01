@@ -257,13 +257,24 @@ const LR_UP = 80, LR_DOWN = 60;   // frames to power up / to power down
       const dir = S.tx >= w.x ? 1 : -1; w.face = dir; if (!placeOnGround(w, w.x + dir * 8)) w.x += dir * 8; return false;
     }
     const r = _hopLH.call(this, w, S);
-    if (isLH(w) && S.t === 1) {
-      const lo = edgeLo(60), hi = edgeHi(60), fs = this.foes(w); let x = rnd(lo, hi);
-      if (fs.length && Math.random() < .45) x = clamp(fs[rint(0, fs.length - 1)].x + rnd(-260, 260), lo, hi);   // often: go to where a player is (corner included)
-      else for (let i = 0; i < 20 && Math.abs(x - w.x) < 380; i++) x = rnd(lo, hi);
-      S.tx = x;
+    if (isLH(w) && S.t === 1) {   // pick a SHOOTING SPOT: beside a player (330 - 560 px sideways, never on top of anyone), so the lava balls can really reach him from the air
+      const lo = edgeLo(60), hi = edgeHi(60), fs = this.foes(w), free = x => !fs.some(f => Math.abs(f.x - x) < 280); let x = null;
+      for (let i = 0; i < 30 && x == null; i++) {
+        let c;
+        if (fs.length && i < 22) { const tg = fs[rint(0, fs.length - 1)], side = Math.random() < .5 ? -1 : 1; c = tg.x + side * rnd(330, 560); if (c < lo || c > hi) c = tg.x - side * rnd(330, 560); }
+        else c = rnd(lo, hi);
+        if (c >= lo && c <= hi && free(c) && Math.abs(c - w.x) > 150) x = c;
+      }
+      if (x == null) { x = rnd(lo, hi); for (let i = 0; i < 20 && !free(x); i++) x = rnd(lo, hi); }
+      S.tx = x; S.noShot = 0;
     }
     return r;
+  };
+  // ---- no good shot from here (the player is under him / out of reach)? he flies to ANOTHER spot and tries again (up to 3 times) instead of shooting far and missing ----
+  const _abLH = AI.begin; AI.begin = function (w) { const r = _abLH.apply(this, arguments); this.lhRe = 0; return r; };
+  const _apLH = AI.afterPlan; AI.afterPlan = function (w) {
+    if (isLH(w) && !this.plan && (this.lhRe | 0) < 3 && G.timer >= 420) { this.lhRe = (this.lhRe | 0) + 1; this.b3hop = false; this.st = 'think'; this.t = 8; return; }
+    return _apLH.apply(this, arguments);
   };
   const _thLR = BOSS3.think;
   BOSS3.think = function (w, ai) {
