@@ -8,7 +8,7 @@ const AI = {
   plan: null, st: 'think', t: 0, moved: 0, thinks: 0, lastX: 0, stuck: 0, bdir: 0,
   err: [[6, .16], [2.6, .07], [.8, .025]],
   reset() { const i = this.input; i.left = i.right = i.up = i.down = i.fire = i.firePressed = i.jump = i.flip = false; },
-  begin(w) { this._g = null; this.reset(); this.plan = null; this.st = 'think'; this.t = 40 + rint(0, 40); this.thinks = 0; this.moved = 0; this.stuck = 0; this.lastX = w.x; this.bdir = 0; this.bmoved = false; w.bt = (w.bt | 0) + 1; w.spMul = 0; this.bdone = false; this.b3hop = false; this.b3done = false; this.bspecial = !!(isBoss(w) && w.rob.spec && w.bt % SPECIAL_EVERY === 0); },   // every 3rd boss turn = its special move
+  begin(w) { this._g = null; this.reset(); this.plan = null; this.st = 'think'; this.t = 40 + rint(0, 40); this.thinks = 0; this.moved = 0; this.stuck = 0; this.lastX = w.x; this.bdir = 0; this.bmoved = false; this.wmoved = false; w.bt = (w.bt | 0) + 1; w.spMul = 0; this.bdone = false; this.b3hop = false; this.b3done = false; this.bspecial = !!(isBoss(w) && w.rob.spec && w.bt % SPECIAL_EVERY === 0); },   // every 3rd boss turn = its special move
   // simulate a projectile shot and return where it ends
   // PERFORMANCE: bodyShapes() goes through ~13 stacked boss wrappers; calling it at every step of every simulated shot (hundreds of thousands of times per think) froze the game for seconds.
   // prep() reads every worm's shapes ONCE (a worm does not move while the CPU thinks) and sim() only does a bounding-box test + the same ellipse test (pad 2, same result as onBody(t, x, y, 2)).
@@ -218,6 +218,10 @@ const AI = {
     if (this.st === 'think') {
       this.reset(); if (this._g) { const rr = this.runThink(w); if (!rr.done) return; this._g = null; this.plan = rr.value; this.afterPlan(w); return; }   // still thinking: continue next frame
       if (this.t-- > 0) return;
+      if (w.wingShooter && !this.wmoved) {   // HARD / HEROIC winged enemy: FIRST fly to a new spot (ground or floating platform), THEN aim and shoot from there
+        this.wmoved = true; const foes = aliveWorms().filter(e => e.team !== w.team); foes.sort((a, b) => Math.abs(a.x - w.x) - Math.abs(b.x - w.x));
+        if (foes.length) { const ws = this.wingSpot(w, foes[0], Math.random() < .6) || this.wingSpot(w, foes[0], true); if (ws) { this.ws = ws; w.flyGoal = rnd(45, 90); this.st = 'wfly'; this.t = 0; return; } }
+      }
       if (w.rob.b3 && BOSS3.think(w, this)) return;   // HEROIC third bosses: their own turn scripts (hop / slash / charge / lightning), see boss3.js
       if (isBoss(w)) { const fl = this.edgeFlee(w); if (fl) { this.st = 'flee'; this.dir = fl; this.t = 150; this.stuck = 0; this.lastX = w.x; showBanner('⚠ ' + w.name + ' backs away from the edge', '#ffb347'); return; } }   // boss near a fall: step away from it first
       if (isBoss(w) && bossStompTargets(w).length && !(this.bspecial && !this.bdone) && !(w.flyOff > 20)) { this.st = 'stomp'; this.t = 0; w.stompT = 0; showBanner('⚠ ' + w.name + ' raises a foot…', '#ff4a4a'); return; }   // boss: a player is too close, stomp instead of shooting
@@ -262,6 +266,11 @@ const AI = {
     else if (this.st === 'stomp') { this.reset(); if (bossStompStep(w)) this.st = 'fired'; }
     else if (this.st === 'special') { this.reset(); if (bossSpecialStep(w)) this.st = 'fired'; }
     else if (this.st === 'b3') { this.reset(); BOSS3.step(w, this); }
+    else if (this.st === 'wfly') {   // winged enemy gliding to its new spot (it flies straight, through rocks and over gaps)
+      this.reset(); const ws = this.ws, sp = 5.2, dx = ws.x - w.x, dy = ws.y - w.y; this.t++;
+      w.x += Math.sign(dx) * Math.min(sp, Math.abs(dx)); w.y += Math.sign(dy) * Math.min(sp * .85, Math.abs(dy)); if (Math.abs(dx) > 1.5) w.face = dx > 0 ? 1 : -1;
+      if ((Math.abs(dx) < 2 && Math.abs(dy) < 2) || this.t > 260) { this.st = 'think'; this.t = 20; }
+    }
     else if (this.st === 'flyup') { this.reset(); if (w.flyOff >= 146 || ++this.t > 110) { this.st = 'think'; this.t = 25; } }
   },
   retreat(w) {

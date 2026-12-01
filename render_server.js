@@ -64,7 +64,7 @@ function drawWorm(ctx, w, isActive, t) {
   if (flying || (wearReg && w.state !== 'drown') || (w.wingBot && w.state !== 'dead' && w.state !== 'drown')) {   // (w.wingBot = a Hard / Heroic winged melee bot)
       // FLY: flapping wings behind the robot (folded-out + slow flap while Fly is selected), jet flame under the feet while flying
     const jet = isActive && w.jet && w.state === 'air', fr = Math.floor(G.frame * (jet ? .4 : w.wingBot ? .2 : flying && G.charging ? .3 : flying ? .12 : .06));
-    ctx.save(); ctx.translate(w.x, w.y - (w.flyOff || 0) - 46 * sc); ctx.scale(w.face, 1); ctx.translate(-7 * sc, jet ? 0 : -2 * sc); drawSpriteSheet(ctx, wearReg || 'fly_wings', fr, 120, 110, (jet ? .95 : .8) * sc); ctx.restore();
+    ctx.save(); ctx.translate(w.x, w.y - (w.flyOff || 0) - 46 * sc); ctx.scale(w.face, 1); ctx.translate(-7 * sc, jet ? 0 : -2 * sc); drawSpriteSheet(ctx, (w.wingBot && w.wingLook) || wearReg || 'fly_wings', fr, 120, 110, (jet ? .95 : .8) * sc); ctx.restore();
     if (jet) { ctx.save(); ctx.translate(w.x, w.y + 2 * sc); ctx.rotate(Math.atan2(w.vx, -w.vy) * .6); ctx.globalCompositeOperation = 'lighter'; drawSpriteSheet(ctx, 'fly_flame', fr, 48, 8, .6 * sc); ctx.restore(); }
   }
   const fo = w.flyOff || 0, lg = w.lunge > 0 ? Math.sin(Math.PI * (1 - w.lunge / 14)) * 16 * sc : 0;   // fo = flying height, lg = forward lunge of a smashing minion

@@ -78,6 +78,7 @@ function hurt(w, dmg, opt = {}) {
   if (!opt.fall) {   // equipment: attacker's Damage raises damage to enemies, victim's Defense lowers all damage
     const at = G.activeWorm, ab = at ? teamBonus(at.team) : null   /* friendly fire gets the attacker's full bonuses too, so hitting your own team hurts as much as hitting an enemy */, vb = teamBonus(w.team);
     const sig = at && WEAPONS[G.teams[at.team].sel] && (WEAPONS[G.teams[at.team].sel].sig || WEAPONS[G.teams[at.team].sel].shop);   // signature or shop weapon
+    if (at && at.wingDmg) dmg *= at.wingDmg;   // winged enemy bots (Hard / Heroic) hit harder
     if (ab && ab.pow) dmg *= 1 + ab.pow / 100;   // Adventure enemy / boss buff (% more damage)
     if (ab && sig) { if (ab.wmul) dmg *= ab.wmul; if (ab.xdmg) dmg += ab.xdmg; }   // your signature weapon: upgrade level (see upBonus), then flat Damage from your gear (see charStats in profile.js)
     if (ab && sig && G.adv && hasWeaponSkill(WEAPONS[G.teams[at.team].sel])) dmg *= ADV_SKILL_DMG;   // Adventure: a Shop weapon with a skill (multi-shot, scatter, freeze, homing) deals only 50% damage
@@ -506,7 +507,7 @@ function newGame(setup) {
     const rob = G.teams[t].robot; cnt[t]++;
     G.worms.push({ team: t, idx: cnt[t] - 1, ag: (setup.wagi && setup.wagi[t] && +setup.wagi[t][cnt[t] - 1]) || 0, sc, name: (pk && pk.name) || rob.name.split(' ')[0] + ' ' + cnt[t], rob, x: sx, y: sy - 2, vx: 0, vy: 0, hp: baseHp + bhp, maxHp: baseHp + bhp, face: sx < WORLD_W / 2 ? 1 : -1, aim: 15, state: 'air', knocked: false, bounces: 0, wf: 0, fi: 8, walkAcc: 0, walking: 0, flash: 0, frozen: 0, dt: 0, fallPeak: 0 });
   });
-  G.bossW = G.worms.find(isBoss) || null; G.minionRobots = setup.minionRobots || []; G.noMinions = !!setup.noMinions; G.minionKind = setup.minionKind || null; G.rings = []; G.waves = []; G.b3fx = []; G.b3q = [];
+  G.bossW = G.worms.find(isBoss) || null; wingifyEnemies(); G.minionRobots = setup.minionRobots || []; G.noMinions = !!setup.noMinions; G.minionKind = setup.minionKind || null; G.rings = []; G.waves = []; G.b3fx = []; G.b3q = [];
   G.cur = (setup.first != null ? setup.first : rint(0, nT - 1)) - 1; G.cam.shake = 0; G.cam.mul = 1; G.mode = 'play'; G.phase = 'none';
   const w0 = G.worms[0]; G.cam.x = w0.x; G.cam.y = w0.y - 100;
   startTurn();
@@ -689,8 +690,20 @@ const MINION_EVERY = 2, MINION_COUNT = 3, MINION_MAX = 6, MINION_HP = 45, MINION
 const WING_HP = [1, 1.35, 1.7], WING_DMG = [1, 1.2, 1.45];
 function wingify(m) {
   const d = (G.adv && typeof Adventure !== 'undefined') ? Adventure.diff | 0 : 0; if (d < 1 || G.minionKind) return;
-  m.wingBot = true; m.hover = true; m.name = 'Winged ' + m.name;
+  m.wingBot = true; m.wingLook = d >= 2 ? 'wings_epic' : 'wings_rare'; m.hover = true; m.name = 'Winged ' + m.name;
   m.hp = m.maxHp = Math.round(m.hp * WING_HP[Math.min(d, 2)]); m.mw = Object.assign({}, m.mw, { dmg: Math.round(m.mw.dmg * WING_DMG[Math.min(d, 2)]) });
+}
+// ---- HARD / HEROIC: EVERY normal enemy bot grows wings too (HARD = Jade Wings, HEROIC = Amethyst Wings) ----
+// Winged shooters never stay on one spot: at the start of each of their turns they fly to a NEW place (ground or a floating platform, ai.js wingShooterStep), hover there, then aim and shoot from it.
+// The wings also make them stronger: WING_HP_E / WING_DMG_E = x health / x damage on NORMAL / HARD / HEROIC. Bosses and the creature minions keep their own moves.
+const WING_HP_E = [1, 1.25, 1.5], WING_DMG_E = [1, 1.15, 1.35];
+function wingifyEnemies() {
+  const d = (G.adv && typeof Adventure !== 'undefined') ? Adventure.diff | 0 : 0; if (d < 1) return;
+  for (const w of G.worms) {
+    if (w.minion || w.wingBot || isBoss(w)) continue; const t = G.teams[w.team]; if (!t || !t.cpu) continue;
+    w.wingBot = true; w.wingShooter = true; w.wingLook = d >= 2 ? 'wings_epic' : 'wings_rare'; w.hover = true;
+    w.hp = w.maxHp = Math.round(w.hp * WING_HP_E[Math.min(d, 2)]); w.wingDmg = WING_DMG_E[Math.min(d, 2)];
+  }
 }
 function summonMinions(boss) {
   const alive = G.worms.filter(w => w.minion && w.state !== 'dead' && w.state !== 'drown').length, n = Math.min(MINION_COUNT, MINION_MAX - alive); if (n <= 0) return;
