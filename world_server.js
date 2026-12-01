@@ -229,14 +229,21 @@ function launchShot(w, wd, power, jitter = 0, extra = {}) {
   if (w.spMul) pj.p = Object.assign({}, pr, { dmg: Math.round(pr.dmg * w.spMul) });   // boss special turn (dragon in the air): +20% damage
   return pj;
 }
+// hit sound with an optional "at most once per gap frames" limit (6 pellets / 6 bomblets landing together must not stack into one huge noise). Returns true when the file played (or was skipped on purpose), false when the file is not ready yet -> the normal boom plays instead
+function hitSfx(key, gap, vol) {
+  if (!Snd.has(key)) return Snd.file(key, vol);
+  const f = G.frame | 0, L = (G._hsl = G._hsl || {});
+  if (gap && L[key] != null && f >= L[key] && f - L[key] < gap) return true;
+  L[key] = f; return Snd.file(key, vol);
+}
 function detonate(p) {
   const pr = p.p; p.dead = true;
   if (pr.divine) { divineBurst(p); return; }   // Divine Heal: heals, no damage, no crater
-  if (p.bomblet) { const bsn = pr.hitSnd && pr.bombSnd ? Snd.file(pr.hitSnd, .5) : false; explode(p.x, p.y, pr.bomblet.blast, pr.bomblet.dmg, { fx: 'explosion_small', hs: .7, knock: 5, silent: bsn, owner: p.owner }); return; }
+  if (p.bomblet) { const bk = pr.bombHit || (pr.bombSnd && pr.hitSnd), bsn = bk ? hitSfx(bk, pr.bombGap || 5, pr.bombHit ? .9 : .5) : false; explode(p.x, p.y, pr.bomblet.blast, pr.bomblet.dmg, { fx: 'explosion_small', hs: .7, knock: 5, silent: bsn, owner: p.owner }); return; }
   const hitFx = (pr.hitT && pr.hitT[p.owner ? teamWTier(G.teams[p.owner.team]) : 0]) || pr.hit;   // some weapons have their own hit effect per upgrade look
-  const hsnd = pr.hitSnd ? Snd.file(pr.hitSnd) : false;   // own hit sound file (Shuriken / Tempest Arc): the normal boom stays silent when it played
+  const hsnd = pr.hitSnd ? hitSfx(pr.hitSnd, pr.hitGap) : false;   // own hit sound file (Shuriken / Tempest Arc): the normal boom stays silent when it played
   explode(p.x, p.y, pr.blast, pr.dmg, { fx: hitFx, hs: pr.hs, knock: pr.knock, carve: pr.carve, freeze: pr.freeze, owner: p.owner, noKnock: pr.noKnock, silent: hsnd });
-  if (pr.freeze) { Snd.play('freeze'); }
+  if (pr.freeze && !hsnd) { Snd.play('freeze'); }
   /* miniImpact: bomblets fly as shots and explode the moment they touch ground or an enemy */ if (p.w.cluster) { const cs = pr.clusterSpd || [3, 8], mf = pr.miniFuse || [40, 90]; for (let i = 0; i < p.w.cluster; i++) { const a = -Math.PI / 2 + (p.w.cluster > 1 ? lerp(-(pr.clusterSpread || 1.25), (pr.clusterSpread || 1.25), i / (p.w.cluster - 1)) : 0) + rnd(-.2, .2), s = rnd(cs[0], cs[1]); spawnProj({ x: p.x, y: p.y - 4, vx: Math.cos(a) * s, vy: Math.sin(a) * s, w: p.w, p: pr, owner: p.owner, kind: pr.miniImpact ? 'shot' : 'timed', bomblet: true, fuse: rint(mf[0], mf[1]), life: 400, bounceK: .5, ...(pr.miniImpact ? { rotSpin: rnd(-.3, .3) } : {}) }); } }
 }
 // ---- Divine Heal: sparkle trail while flying, and the healing blast ----
@@ -311,9 +318,9 @@ function updateProj(p) {
   }
 }
 function meteorBurst(p) {
-  const m = p.p.meteor; p.dead = true; addFx('explosion_small', p.x, p.y, .95); addFx('spark_hit', p.x, p.y, 1.6); shake(5); Snd.play('smallboom'); Snd.play('thunder');
+  const m = p.p.meteor; p.dead = true; addFx('explosion_small', p.x, p.y, .95); addFx('spark_hit', p.x, p.y, 1.6); shake(5); if (!(p.p.hitSnd && Snd.file(p.p.hitSnd))) { Snd.play('smallboom'); Snd.play('thunder'); }
   for (let i = 0; i < m.count; i++) {
-    spawnProj({ x: p.x, y: p.y, vx: lerp(-m.spread, m.spread, i / (m.count - 1)) + rnd(-.5, .5), vy: rnd(-3, -.2), w: p.w, p: { spr: 'proj_meteorlet', ss: .55, g: .24, dmg: m.dmg, blast: m.blast, hit: 'explosion_small', hs: 1, knock: 6, snd: '' }, owner: p.owner, kind: 'shot', life: 700, age: 12, rotSpin: rnd(-.3, .3) });
+    spawnProj({ x: p.x, y: p.y, vx: lerp(-m.spread, m.spread, i / (m.count - 1)) + rnd(-.5, .5), vy: rnd(-3, -.2), w: p.w, p: { spr: 'proj_meteorlet', ss: .55, g: .24, dmg: m.dmg, blast: m.blast, hit: 'explosion_small', hs: 1, knock: 6, snd: '', hitSnd: m.hitSnd, hitGap: 5 }, owner: p.owner, kind: 'shot', life: 700, age: 12, rotSpin: rnd(-.3, .3) });
   }
 }
 function updateFlame(p) {
@@ -348,7 +355,7 @@ function doTeleport(wx, wy) {
   const w = G.activeWorm, t = curTeam(), wd = curWeapon(); if (!canFire() || wd.type !== 'teleport' || t.ammo[wd.id] <= 0) return false;
   const s = findTeleSpot(wx, wy); if (!s) { addPop(wx, wy, "Can't land there", '#ff9a8a', 16); Snd.play('dud'); return false; }
   t.ammo[wd.id]--; G.firedThisTurn = true; addFx('teleport', w.x, w.y - 30, 1.3); w.x = s[0]; w.y = s[1]; w.vx = w.vy = 0; w.state = 'ground'; w.knocked = false;
-  addFx('teleport', w.x, w.y - 30, 1.3); Snd.play('plasma'); Snd.play('pick'); G.cam.x = w.x; G.cam.y = w.y - 60; G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; G.teleHover = null; return true;
+  addFx('teleport', w.x, w.y - 30, 1.3); if (wd.snd) Snd.play(wd.snd); else { Snd.play('plasma'); Snd.play('pick'); } G.cam.x = w.x; G.cam.y = w.y - 60; G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; G.teleHover = null; return true;
 }
 
 // ---------------- beams, arcs, melee ----------------
@@ -369,6 +376,7 @@ function fireBeam(w, wd) {
   else { addFx(wd.hit, ex, ey, wd.hs); if (wd.id.startsWith('07')) { T.carve(ex, ey, wd.carve + 6); shake(3); } }
   addBeam(mx, my, ex, ey, { w: wd.width, c1: wd.c1, c2: wd.c2, life: wd.id.startsWith('08') ? 24 : 16 });
   shake(wd.id.startsWith('07') ? 5 : 3); Snd.play(wd.snd);
+  if (wd.hitSnd && (hit.size || T.solid(ex, ey))) setTimeout(() => { try { Snd.file(wd.hitSnd); } catch (e) { } }, 130);   // beam weapons: own hit sound a moment after the shot, only when something was really hit
   // recoil
   if (w.state === 'ground') { w.vx = 0; }
 }
@@ -377,9 +385,9 @@ function fireArc(w, wd) {
   const cand = []; for (const t of aliveWorms()) { if (t === w) continue; const [cx, cy] = bodyCenter(t), dd = dist(mx, my, cx, cy); if (dd > wd.range) continue; let df = Math.atan2(cy - my, cx - mx) - base; while (df > Math.PI) df -= 6.283; while (df < -Math.PI) df += 6.283; if (Math.abs(df) < wd.cone * D2R) cand.push([dd, t]); }
   cand.sort((a, b) => a[0] - b[0]); const chain = []; let from = [mx, my];
   if (cand.length) { chain.push(cand[0][1]); for (let k = 1; k < 3; k++) { let best = null, bd = 190; const [fx, fy] = bodyCenter(chain[k - 1]); for (const t of aliveWorms()) { if (t === w || chain.includes(t)) continue; const [cx, cy] = bodyCenter(t), dd = dist(fx, fy, cx, cy); if (dd < bd) { bd = dd; best = t; } } if (!best) break; chain.push(best); } }
-  Snd.play('thunder'); shake(3);
+  Snd.play(wd.snd || 'thunder'); shake(3);
   if (!chain.length) { const ex = mx + d[0] * 230, ey = my + d[1] * 230; addBeam(mx, my, ex, ey, { kind: 'bolt', life: 14, w: 3, c1: '#ffffff', c2: '#6fe0ff' }); addFx('energy_hit', ex, ey, .5); return; }
-  chain.forEach((t, i) => { const [cx, cy] = bodyCenter(t); addBeam(from[0], from[1], cx, cy, { kind: 'bolt', life: 16 + i * 2, w: 3, c1: '#ffffff', c2: '#6fe0ff' }); hurt(t, wd.dmgs[i]); knockWorm(t, (cx - from[0]) * .012, -2); addFx('energy_hit', cx, cy, .7); from = [cx, cy]; });
+  chain.forEach((t, i) => { if (wd.hitSnd) setTimeout(() => { try { Snd.file(wd.hitSnd); } catch (e) { } }, 120 + i * 110); const [cx, cy] = bodyCenter(t); addBeam(from[0], from[1], cx, cy, { kind: 'bolt', life: 16 + i * 2, w: 3, c1: '#ffffff', c2: '#6fe0ff' }); hurt(t, wd.dmgs[i]); knockWorm(t, (cx - from[0]) * .012, -2); addFx('energy_hit', cx, cy, .7); from = [cx, cy]; });
 }
 function isSlimeMinion(w) { return !!(w && w.minion); }   // boss stage: EVERY small minion (skeleton, slime, minotaur, orc, dragon) pushes nobody around
 function fireMelee(w, wd) {
@@ -411,11 +419,11 @@ function startFire(power) {
       if (wd.mythic && G.powShot) { G.volley = { wd, left: MYTH_VOLLEY.count, gap: 0, power, vo: MYTH_VOLLEY, mul: MYTH_POW_SHARE }; break; }   // Mythical weapon + POW: 3 shots 100 ms apart, each 40% of the POW damage
       const pr = wd.proj; const sp = launchShot(w, wd, power); Snd.play(pr.snd); if (wd.type === 'shot' && pr.hit) { } G.burst = null; G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; break;
     }
-    case 'place': placeItem(w, wd); Snd.play('jump'); G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; break;
+    case 'place': placeItem(w, wd); Snd.play(wd.proj.placeSnd || 'jump'); G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; break;
     case 'beam': fireBeam(w, wd); G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; break;
     case 'arc': fireArc(w, wd); G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; break;
     case 'melee': fireMelee(w, wd); G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; break;
-    case 'flame': G.flameT = 70; G.burst = null; Snd.play('flame'); break;
+    case 'flame': G.flameT = 70; G.burst = null; Snd.play(wd.snd || 'flame'); break;
   }
 }
 function updateShooting() {
@@ -435,14 +443,14 @@ function updateShooting() {
   if (G.burst) {
     const b = G.burst; if (b.gap > 0) b.gap--; else if (b.left > 0) {
       const n = wd.pellets || 1; for (let i = 0; i < n; i++) launchShot(w, wd, 1, wd.spread);
-      const [mx, my] = muzzleWorld(w, wd); addFx('spark_hit', mx, my, .5); Snd.play(wd.proj.snd); shake(1.2);
+      const [mx, my] = muzzleWorld(w, wd); addFx('spark_hit', mx, my, .5); if (!(wd.proj.sndOnce && b.sndDone)) { Snd.play(wd.proj.snd); b.sndDone = true; } shake(1.2);
       b.left--; b.gap = wd.gap;
     }
     if (b.left <= 0 && b.gap <= 0) { G.burst = null; G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; }
   } else if (G.flameT > 0) {
     G.flameT--; const [mx, my] = muzzleWorld(w, wd), d = aimDir(w), a = Math.atan2(d[1], d[0]) + rnd(-.11, .11), sp = rnd(6, 8);
     spawnProj({ x: mx, y: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, w: wd, p: wd.proj, owner: w, kind: 'flame', life: 30, scale: rnd(.7, 1.05) });
-    if (G.flameT % 8 === 0) Snd.play('flame');
+    if (G.flameT % 8 === 0 && !(wd.snd && Snd.has(wd.snd.slice(4)))) Snd.play('flame');   // with the flamethrower mp3 the file plays once at the start (it is long)
     if (G.flameT <= 0) { G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; }
   }
 }
