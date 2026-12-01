@@ -68,8 +68,8 @@ const idleF = w => OR.IDLE;   // ONE fixed idle picture: the 4 idle sprite frame
   };
   // ======================================================================================================
   //  ORC WHELP SPEAR THROW  (the small orcs now throw Gutrot's spear instead of only smashing)
-  //  Every whelp turn:  1) a player in fist reach -> the old fist smash.   2) otherwise it looks for a place to throw from:
-  //  its own spot first; if the player stands on a high / floating platform (or behind rock) the whelp WALKS along the ground to the nearest
+  //  Every whelp turn:  1) the nearest player is on the ground (not high above) -> OLD behaviour: walk to him and smash with the fists.
+  //  2) he stands on a high / floating platform (cannot be smashed): it looks for a place to throw from: its own spot first, else the whelp WALKS along the ground to the nearest
   //  spot where the spear arc really reaches him (checked with the exact projectile physics, terrain included), cocks the spear, throws, done.
   //  3) nowhere to throw from = the old walk + jump logic (ai.js swarmStep) toward the player, re-checking for a throw every few frames.
   //  Tune:  OR_WS_SS = spear size on screen, OR_WS_DMG / OR_WS_BLAST = damage / blast, OR_WS_REACH = how far (px) a whelp will walk to find a throwing spot.
@@ -116,12 +116,12 @@ const idleF = w => OR.IDLE;   // ONE fixed idle picture: the 4 idle sprite frame
     return out[0];
   }
   // plan: where to stand + whom to throw at. Returns {x, y, steps, dir, tgt} (steps = 0: throw from here) or null
-  function orPlan(m) {
+  function orPlan(m, goal) {   // goal = the player this whelp is after (the nearest one); only HE is a throw target, the others just count as hits on the way
     const F = orFoes(m); if (!F.length) return null;
     F.sort((a, b) => Math.abs(a.t.x - m.x) - Math.abs(b.t.x - m.x));
     const [gx0, gy0] = gripWorld(m), offX = (gx0 - m.x) * m.face, offY = gy0 - m.y, sc = m.sc || 1;
     const tryAt = (sx, sy, steps, dir) => {
-      for (const e of F) { const f = e.t.x >= sx ? 1 : -1, s = orSolve(sx + f * offX, sy + offY, f, e, F); if (s) return { x: sx, y: sy, steps, dir, tgt: e.t, sol: s, f }; }
+      for (const e of F) { if (goal && e.t !== goal) continue; const f = e.t.x >= sx ? 1 : -1, s = orSolve(sx + f * offX, sy + offY, f, e, F); if (s) return { x: sx, y: sy, steps, dir, tgt: e.t, sol: s, f }; }
       return null;
     };
     const here = tryAt(m.x, m.y, 0, 0); if (here) return here;
@@ -151,9 +151,9 @@ const idleF = w => OR.IDLE;   // ONE fixed idle picture: the 4 idle sprite frame
     if (++m.owt > 640) { m.done = true; m.oAim = false; return; }   // the shared swarm turn ends by itself soon after this
     const wd = m.mw;
     if (m.wp === 0) {   // plan
-      const near = foes.some(tg => { const [cx, cy] = bodyCenter(tg), dir = tg.x >= m.x ? 1 : -1, dx = (cx - m.x) * dir, dy = cy - (m.y - 40); return dx < wd.range + 8 && dx > -14 && Math.abs(dy) < 46; });
-      if (near) { m.wp = 9; return; }                                 // in fist reach: old behaviour
-      const pl = orPlan(m);
+      foes.sort((a, b) => Math.abs(a.x - m.x) - Math.abs(b.x - m.x)); const goal = foes[0];   // same target the old logic picks: the nearest player
+      if (!(goal.y < m.y - 60)) { m.wp = 9; return; }                 // he is on the ground (not high above me): OLD behaviour = walk to him (jumping holes / walls) and smash with the fists
+      const pl = orPlan(m, goal);                                     // he is on high / floating ground and cannot be smashed: find a place to throw the spear from
       if (!pl) { m.wp = 8; m.wScan = 0; return; }                     // nowhere to throw from (yet): walk + jump toward the player, re-check every few frames
       m.plan = pl; m.wGoal = pl.x; m.wTgt = pl.tgt; m.wStuck = 0;
       if (pl.steps === 0) { m.wp = 2; m.wt = 0; m.face = pl.f; m.oAim = true; } else m.wp = 1;
@@ -166,7 +166,7 @@ const idleF = w => OR.IDLE;   // ONE fixed idle picture: the 4 idle sprite frame
     } else if (m.wp === 3) {   // follow-through, then this whelp is finished
       if (++m.wt >= OR_WS_AFTER) { m.done = true; m.oAim = false; }
     } else if (m.wp === 8) {   // fallback: old walk-and-jump logic; every ~20 frames look again for a throw
-      if (--m.wScan <= 0) { m.wScan = 20; const pl = orPlan(m); if (pl) { m.wp = 0; m.wTries = 0; return; } }
+      if (--m.wScan <= 0) { m.wScan = 20; const gl = foes.slice().sort((a, b) => Math.abs(a.x - m.x) - Math.abs(b.x - m.x))[0], pl = orPlan(m, gl); if (pl) { m.wp = 0; m.wTries = 0; return; } }
       _ss.call(this, m);
     } else if (m.wp === 9) {   // fist smash (the original logic handles the swing)
       _ss.call(this, m);
