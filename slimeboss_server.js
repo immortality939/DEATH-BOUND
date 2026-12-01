@@ -88,11 +88,13 @@ const slRing = w => { const k = slKind(w); return k ? k.ring : '#9fe4ff'; };
     BOSS_GLOW[k.key] = k.glow;
   });
 
-  // HARD / HEROIC: the slime is the very last stage of the first map
+  // HARD: the slime is the very last stage of the first map.  HEROIC: the slime is one before the last, Gutrot (orc) is the last boss
   const _so = Adventure.stagesOf;
   Adventure.stagesOf = function (Mp, d) {
     const L = _so.call(this, Mp, d); d = d == null ? this.diff : d;
-    return (d >= SLIME_MIN_DIFF && Mp.slimeBoss && Mp.boss2) ? L.concat([Mp.slimeBoss]) : L;
+    if (!(d >= SLIME_MIN_DIFF && Mp.slimeBoss && Mp.boss2)) return L;
+    if (d >= 2) { const i = L.indexOf(Mp.boss2); if (i >= 0) return L.slice(0, i).concat([Mp.slimeBoss], L.slice(i));   }   // HEROIC: Jelly Colossus comes BEFORE Gutrot, Gutrot is the last boss
+    return L.concat([Mp.slimeBoss]);   // HARD: Gutrot, then Jelly Colossus last
   };
 
   // hit shape / body centre of the slime (it is a wide, low blob)
