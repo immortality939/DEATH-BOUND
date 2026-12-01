@@ -250,6 +250,21 @@ const LR_UP = 80, LR_DOWN = 60;   // frames to power up / to power down
     const vx = Math.sin(ang) * sp * .62 + rnd(-1.2, 1.2), vy = -Math.cos(ang) * sp, T = (-vy + Math.sqrt(vy * vy + 2 * g * LR_LAUNCH_H)) / g;
     return (vx * T + rnd(-26, 26) * 1.1) * LR_SPREAD;
   };
+  // ---- NORMAL TURN MOVE (boss3.js s_hop picks a spot only between x 520 and 2300): the Lava Hound may fly ANYWHERE now, to the very left / right of the map ----
+  const _hopLH = BOSS3.s_hop;
+  BOSS3.s_hop = function (w, S) {
+    if (isLH(w) && S.t > 150 && S.t <= 460 && S.tx != null && Math.abs(S.tx - w.x) > 9) {   // the original stops flying after 150 ticks (~1200 px): he keeps going until he is really there (corner to corner = 3400 px)
+      const dir = S.tx >= w.x ? 1 : -1; w.face = dir; if (!placeOnGround(w, w.x + dir * 8)) w.x += dir * 8; return false;
+    }
+    const r = _hopLH.call(this, w, S);
+    if (isLH(w) && S.t === 1) {
+      const lo = edgeLo(60), hi = edgeHi(60), fs = this.foes(w); let x = rnd(lo, hi);
+      if (fs.length && Math.random() < .45) x = clamp(fs[rint(0, fs.length - 1)].x + rnd(-260, 260), lo, hi);   // often: go to where a player is (corner included)
+      else for (let i = 0; i < 20 && Math.abs(x - w.x) < 380; i++) x = rnd(lo, hi);
+      S.tx = x;
+    }
+    return r;
+  };
   const _thLR = BOSS3.think;
   BOSS3.think = function (w, ai) {
     if (isLH(w) && ai.bmoved && !ai.b3done && !ai.bspecial && (w.bt | 0) % LR_EVERY === 0) {   // (turns 12, 24 ...: the floor-fire special always wins, it is never skipped)
@@ -260,7 +275,8 @@ const LR_UP = 80, LR_DOWN = 60;   // frames to power up / to power down
     const t = S.t, c = B3_BY_KIND[w.rob.b3] || {}, home = c.fly || 120;
     if (t === 1) {
       const xs = this.foes(w).map(p => p.x);
-      S.tx = clamp(xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : w.x, 200, WORLD_W - 200); S.ph = 0; S.n = 0; S.next = 0; S.last = 0;
+      S.tx = clamp(xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : w.x, edgeLo(60), edgeHi(60)); S.ph = 0;   // FIX: he can fly to the very corners now (it was 200 .. WORLD_W - 200, so a player in the corner never got the rocks)
+       S.n = 0; S.next = 0; S.last = 0;
       w.lhP = 0; w.lhB = 0; w.flyGoal = LR_HOVER; w.bobBase = LR_HOVER;
       showBanner('🔥 ' + w.name + ' flies above you and powers up!', '#ff9a3a');
     }
@@ -269,7 +285,7 @@ const LR_UP = 80, LR_DOWN = 60;   // frames to power up / to power down
       const dx = S.tx - w.x, dir = dx >= 0 ? 1 : -1, sp = 8; w.face = dir;
       if (Math.abs(dx) > sp) { if (!placeOnGround(w, w.x + dir * sp)) w.x += dir * sp; }
       w.flyGoal = LR_HOVER;
-      if ((Math.abs(dx) <= sp + 1 && (w.flyOff || 0) >= LR_HOVER - 6) || t > 260) { S.ph = 1; S.t1 = t; if (ft) w.face = ft.x >= w.x ? 1 : -1;
+      if ((Math.abs(dx) <= sp + 1 && (w.flyOff || 0) >= LR_HOVER - 6) || t > 480) { S.ph = 1; S.t1 = t; if (ft) w.face = ft.x >= w.x ? 1 : -1;
         G.lhUpOn = true; if (!Snd.file('lh_up', .85)) snd('flame', .8); }   // power-up flame sound (long file: it is faded out when he powers down, see lrUpdate)
       return false;
     }
@@ -285,8 +301,9 @@ const LR_UP = 80, LR_DOWN = 60;   // frames to power up / to power down
       w.lhB = 1; const m = 8, v = (((t - S.t2) / 5) % m + m) % m; w.lhP = 11 + (v > 4 ? m - v : v);   // pictures 11 -> 15 -> 11 ...
       if (S.n < LR_ROCKS && t >= S.next) {
         S.n++; S.next = t + Math.round(rnd(LR_GAP[0], LR_GAP[1]) * 60); S.last = t;
-        let x = 0, y = -1; for (let i = 0; i < 30; i++) { x = w.x + LR_OFF(); if (x < 120 || x > WORLD_W - 120) continue; y = G.terrain.surfaceBelow(x, 0); if (y >= 0 && y < WATER_Y - 30) break; y = -1; }
-        if (y < 0) { x = clamp(w.x, 120, WORLD_W - 120); y = G.terrain.surfaceBelow(x, 0); if (!(y >= 0 && y < WATER_Y - 30)) y = -1; }
+        let x = 0, y = -1; for (let i = 0; i < 30; i++) { x = w.x + LR_OFF(); if (x < edgeLo(60) || x > edgeHi(60)) continue;   // FIX: rocks land on the whole walkable ground, corners included (was 120 .. WORLD_W - 120)
+ y = G.terrain.surfaceBelow(x, 0); if (y >= 0 && y < WATER_Y - 30) break; y = -1; }
+        if (y < 0) { x = clamp(w.x, edgeLo(60), edgeHi(60)); y = G.terrain.surfaceBelow(x, 0); if (!(y >= 0 && y < WATER_Y - 30)) y = -1; }
         if (y >= 0) { (G.lhrock = G.lhrock || []).push({ gx: x, gy: y, age: 0, life: LR_FALL, d: this.dmg(w, LR_DMG), w, fr: rint(0, LR_RN - 1) }); ringFx(x, y - 4, '#ff8a3a'); Snd.file('lh_rock_fall', .6); }
       }
       if (S.n >= LR_ROCKS && t > S.last + LR_FALL + 24) { S.ph = 3; S.t3 = t; }

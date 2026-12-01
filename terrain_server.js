@@ -12,7 +12,8 @@ function vnoise(x, y, s) { const xi = Math.floor(x), yi = Math.floor(y), xf = x 
 // SCRAPHEAP CANYON boss stages: the WHOLE ground is flat (no hill, caves, slopes or corner valleys). y = floor height; keep = runs that end above this y stay (the floating platforms);
 // patch = a rectangle of solid rock of the map picture, tiled to paint the new flat ground (without it the colour of the picture's bottom edge is used).
 const FLAT_ARENAS = {   // every BOSS stage ground: ONE flat floor from the far left to the far right, painted flat in the PNG (baked) and impossible to dig. y = floor height, keep = floating platforms (runs ending above this row) stay
-  adv_arena: { y: 640, keep: 580, baked: 1 }, adv_throne: { y: 800, keep: 740, baked: 1 }, adv_storm: { y: 800, keep: 740, baked: 1 }, adv_ember_arena: { y: 810, keep: 750, baked: 1 },
+  adv_arena: { y: 640, keep: 580, baked: 1, lift: 115 },   // lift = the floating platforms of this arena are moved this many px UP (picture + solid shape), so the big boss walks UNDER them (Rustjaw sc 2.1, Gutrot sc 2.9: their head needs ~70 px x size of free room). Raise it for more room.
+   adv_throne: { y: 800, keep: 740, baked: 1 }, adv_storm: { y: 800, keep: 740, baked: 1 }, adv_ember_arena: { y: 810, keep: 750, baked: 1 },
   adv_ruins_arena: { y: 800, keep: 740, baked: 1 }, adv_dunes_arena: { y: 806, keep: 746, baked: 1 }, adv_marble_arena: { y: 800, keep: 740, baked: 1 }, adv_bog_arena: { y: 815, keep: 755, baked: 1 },
   adv_prism_arena: { y: 800, keep: 740, baked: 1 }, adv_void_arena: { y: 850, keep: 780, baked: 1 }, adv_quarry_arena: { y: 800, keep: 740, baked: 1 }, adv_ember_kong: { y: 800, keep: 740, baked: 1 },
   adv_dunes_b3: { y: 800, keep: 740, baked: 1 }, adv_marble_b3: { y: 800, keep: 740, baked: 1 }, adv_bog_b3: { y: 800, keep: 740, baked: 1 }, adv_prism_b3: { y: 800, keep: 740, baked: 1 },
@@ -20,7 +21,8 @@ const FLAT_ARENAS = {   // every BOSS stage ground: ONE flat floor from the far 
 const EDGE_EXT = 360;   // Adventure: how far the real ground reaches beyond the left / right edge of the map (the picture reaches 400)
 class Terrain {
   // map = an entry of MAPS (maps.js). Its PNG is already painted: opaque pixel = ground. Without a picture the old random terrain is used.
-  constructor(themeKey, seed, map) {
+  constructor(themeKey, seed, map, opts) {
+    this.opts = opts || {};   // the stage setup: opts.noPlatforms = the floating ground is left out (Demon Dragon boss stages)
     this.W = WORLD_W; this.H = WORLD_H; this.theme = THEMES[themeKey] || THEMES.day; this.seed = seed || 1; this.map = map || null;
     this.mask = new Uint8Array(this.W * this.H);
     this.canvas = document.createElement('canvas'); this.canvas.width = this.W; this.canvas.height = this.H; this.ctx = this.canvas.getContext('2d');
@@ -33,6 +35,7 @@ class Terrain {
       cols = MAP_RUNS[id] = Array.from({ length: W }, (_, x) => { const r = cols[x] || [], o = []; if (fl.keep) for (let k = 0; k < r.length; k += 2) if (r[k + 1] <= fl.keep) o.push(r[k], r[k + 1]); o.push(fl.y, H); return o; });
       if (!fl.baked) { c.save(); c.globalCompositeOperation = 'destination-in'; this.runPath(cols); c.fill(); c.restore(); }   // baked = the PNG already has the flat ground
     }
+    if (fl && fl.keep) cols = this.platforms(im, cols, fl);   // floating platforms: removed (Demon Dragon) or lifted (Scrapheap Canyon) - MAP_RUNS itself is never changed, every stage starts from the original
     for (let x = 0; x < W; x++) { const r = cols[x]; for (let k = 0; k < r.length; k += 2) for (let y = r[k]; y < r[k + 1]; y++) m[y * W + x] = 1; }
     if (/^adv_/.test(id)) { this.fillGaps(im, cols, fl); this.makeUnder(this.canvas); }   // Adventure: no water -> solid ground below and beside the map so it never looks like it floats
     if (this.under) {   // ADVENTURE: the ground drawn beside the map is mirrored from the map edge, so make it REAL: copy the edge columns (static, same as the picture)
@@ -42,6 +45,22 @@ class Terrain {
   }
   // ADVENTURE: wherever the ground is SOLID (MAP_RUNS) but the picture has nothing drawn (map corners, valleys), paint ground there, BEHIND the picture
   // (destination-over: only the empty pixels change), so a robot never stands on or floats over ground you cannot see. The side / bottom mirror is made from this canvas.
+  // FLOATING PLATFORMS of a flat boss arena (runs that end above fl.keep).
+  //   opts.noPlatforms  -> they are taken away completely (solid shape AND picture), so a flying boss (Demon Dragon) can move freely.
+  //   fl.lift           -> they are moved UP by that many px (solid shape AND picture), so a tall walking boss can pass underneath.
+  // Returns the list of solid runs to use (a copy: MAP_RUNS stays as it is).
+  platforms(im, cols, fl) {
+    const none = !!(this.opts && this.opts.noPlatforms), lift = none ? 0 : (fl.lift | 0); if (!none && !lift) return cols;
+    const W = this.W, H = this.H, c = this.ctx, keep = fl.keep, PU = 10, PD = 18, PX = 3;   // margin around a platform that is cut out of the picture: above / below / left + right
+    const bands = new Map(), add = (x, a, b) => { if (x < 0 || x >= W) return; let l = bands.get(x); if (!l) bands.set(x, l = []); l.push([Math.max(0, a - PU), Math.min(H, b + PD)]); };
+    const out = cols.map((r, x) => { const o = []; for (let k = 0; k < r.length; k += 2) { if (r[k + 1] <= keep) { for (let d = -PX; d <= PX; d++) add(x + d, r[k], r[k + 1]); if (!none) o.push(r[k] - lift, r[k + 1] - lift); } else o.push(r[k], r[k + 1]); } return o; });
+    out.forEach(o => { if (o.length > 2) { const p = []; for (let k = 0; k < o.length; k += 2) p.push([o[k], o[k + 1]]); p.sort((a, b) => a[0] - b[0]); o.length = 0; p.forEach(q => o.push(q[0], q[1])); } });   // runs of one column stay top to bottom
+    if (!bands.size) return out;
+    const snap = document.createElement('canvas'); snap.width = W; snap.height = H; snap.getContext('2d').drawImage(c.canvas, 0, 0);   // the picture as it was
+    for (const [x, l] of bands) for (const [a, b] of l) c.clearRect(x, a, 1, b - a);   // cut every platform out of the picture ...
+    if (!none) for (const [x, l] of bands) for (const [a, b] of l) c.drawImage(snap, x, a, 1, b - a, x, a - lift, 1, b - a);   // ... and paste it again, higher
+    return out;
+  }
   runPath(cols) {   // one path with a rectangle for every solid run (neighbouring columns with the same runs are joined)
     const W = this.W, c = this.ctx, same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]); c.beginPath();
     for (let x = 0; x < W;) { const r = cols[x]; let x2 = x + 1; while (x2 < W && same(cols[x2], r)) x2++; for (let q = 0; q < r.length; q += 2) c.rect(x, r[q], x2 - x, r[q + 1] - r[q]); x = x2; }

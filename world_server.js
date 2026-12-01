@@ -479,7 +479,7 @@ function collectCrate(c, w) {
 // ---------------- game setup ----------------
 function newGame(setup) {
   const seed = (Math.random() * 1e9) | 0; G.theme = setup.theme === 'random' ? ['day', 'sunset', 'night'][rint(0, 2)] : setup.theme;
-  G.map = setup.map || null; G.terrain = new Terrain(G.theme, seed, G.map); if (setup.clearPath) clearPath(G.terrain);   // boss stages: flatten every hill / pillar / pit so walking bots can reach the players
+  G.map = setup.map || null; G.terrain = new Terrain(G.theme, seed, G.map, setup); if (setup.clearPath) clearPath(G.terrain);   // boss stages: flatten every hill / pillar / pit so walking bots can reach the players
   G.worms = []; G.projs = []; G.fxs = []; G.parts = []; G.pops = []; G.beams = []; G.crates = []; G.teams = []; G.round = 0; G.minionRound = 0; G.bossW = null; G.swarm = null;
   G.sideNames = setup.sideNames || null; G.adv = !!setup.adv; G.agiOrder = !!setup.wagi; WATER_Y = G.adv ? WORLD_H + 90 : WORLD_H - 78; G.queue = []; G.diff = setup.diff; G.winner = null; G.turnCount = 0; G.frame = 0; G.flyMode = false; G.charge = 0; G.charging = false; G.burst = null; G.volley = null; G.flameT = 0;
   const T = G.terrain, nT = setup.teams.length, per = setup.per;

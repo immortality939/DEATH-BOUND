@@ -397,7 +397,7 @@ const Adventure = {
     for (let k = 0; k < st.n; k++) plan.push({ team: 1, x: st.ex[k], hp: eHp(st), sc: st.sc || 1, name: st.boss ? st.bossName : null });
     const bonus = { hp: 0, armor: st.def || 0, pow: ePow(st), agi: st.agi != null ? st.agi : Math.round((st.boss ? 16 : 8) + mi * 6 + si) + this.diff * 4 };   // agi = turn order: higher shoots first (your robots use their Profile Agility)
     newGame({
-      clearPath: !!st.boss, minionRobots: mrob, noMinions: !!st.noMinions, minionKind: mk,   // boss stage: flat walkway + the looks of its summoned melee bots
+      clearPath: !!st.boss, noPlatforms: !!(st.boss2 && st.spec === 'fly'), minionRobots: mrob, noMinions: !!st.noMinions, minionKind: mk,   // boss stage: flat walkway + the looks of its summoned melee bots
       adv: true,   // Adventure rules: you only use your inventory weapon, every enemy only its own weapon (bosses: rockets)
       teams: [{ cpu: false, robot: me }, st.boss ? { cpu: true, robot: 6, robotObj: boss } : { cpu: true, robot: en }], per: ADV_YOU, diff: st.diff, theme: mp.bg, map: mp,
       plan, names: ['You', st.boss ? 'BOSS' : 'Junk'], colors: ['#4da3ff', st.boss ? '#ff3b3b' : '#ff9a3c'], bonuses: [null, bonus], first: 0,

@@ -8,7 +8,7 @@ const AI = {
   plan: null, st: 'think', t: 0, moved: 0, thinks: 0, lastX: 0, stuck: 0, bdir: 0,
   err: [[6, .16], [2.6, .07], [.8, .025]],
   reset() { const i = this.input; i.left = i.right = i.up = i.down = i.fire = i.firePressed = i.jump = i.flip = false; },
-  begin(w) { this._g = null; this.reset(); this.plan = null; this.st = 'think'; this.t = 40 + rint(0, 40); this.thinks = 0; this.moved = 0; this.stuck = 0; this.lastX = w.x; this.bdir = 0; this.bmoved = false; w.bt = (w.bt | 0) + 1; w.spMul = 0; this.bdone = false; this.b3hop = false; this.b3done = false; this.bspecial = !!(isBoss(w) && w.rob.spec && w.bt % SPECIAL_EVERY === 0); },   // every 3rd boss turn = its special move
+  begin(w) { this._g = null; this.reset(); this.plan = null; this.st = 'think'; this.t = 40 + rint(0, 40); this.thinks = 0; this.moved = 0; this.stuck = 0; this.lastX = w.x; this.bdir = 0; this.bmoved = false; this.emoved = false; w.bt = (w.bt | 0) + 1; w.spMul = 0; this.bdone = false; this.b3hop = false; this.b3done = false; this.bspecial = !!(isBoss(w) && w.rob.spec && w.bt % SPECIAL_EVERY === 0); },   // every 3rd boss turn = its special move
   // simulate a projectile shot and return where it ends
   // PERFORMANCE: bodyShapes() goes through ~13 stacked boss wrappers; calling it at every step of every simulated shot (hundreds of thousands of times per think) froze the game for seconds.
   // prep() reads every worm's shapes ONCE (a worm does not move while the CPU thinks) and sim() only does a bounding-box test + the same ellipse test (pad 2, same result as onBody(t, x, y, 2)).
@@ -79,6 +79,20 @@ const AI = {
     w.face = faceBefore; this._sh = null;
     if (best) { best.rel += rnd(-er, er); best.power = clamp(best.power * (1 + rnd(-ep, ep)), .1, .96); }
     return best;
+  },
+  // ---- HARD / HEROIC STAGE BOTS (every stage except the boss stage): BEFORE they shoot they MOVE to a new spot, so a player cannot just wait for them ----
+  // Every turn the bot first walks away from where it stood (HARD: a few steps, HEROIC: a good bit further), then aims and shoots from the new place.
+  // simWalk (world.js) gives the exact walking path, so it never walks off a cliff / into a wall. Nothing to walk on = it just shoots from where it is.
+  //   HARD = 45 - 80 ticks of walking (about 65 - 115 px)      HEROIC = 90 - 150 ticks (about 130 - 220 px)   (change the numbers in 'want' below to tune)
+  relocate(w) {
+    if (this.emoved) return false; this.emoved = true;
+    const d = (G.adv && typeof Adventure !== 'undefined') ? Adventure.diff | 0 : 0;
+    if (d < 1 || !G.adv || isBoss(w) || w.minion || w.wingBot || w.hover || w.ghost || w.state !== 'ground') return false;
+    const want = d >= 2 ? 90 + rint(0, 60) : 45 + rint(0, 35), sc = w.sc || 1, reach = dir => { let p = { x: w.x, y: w.y }, k = 0; for (; k < want; k++) { const q = simWalk(p, dir, sc); if (!q) break; p = q; } return k; };
+    const first = Math.random() < .5 ? -1 : 1, a = reach(first), b = reach(-first);   // try a random side first; the other side only if that one is blocked
+    let dir = first, n = a; if (a < 25 && b > a) { dir = -first; n = b; }
+    if (n < 25) return false;   // boxed in (wall / drop on both sides): shoot from here
+    this.st = 'move'; this.moved = 0; this.dir = dir; this.t = n; this.stuck = 0; this.lastX = w.x; return true;
   },
   // ---- boss safety: is there a drop (cliff / pit / sea) within the boss's reach on this side? ----
   edgeNear(w, dir) {
@@ -228,6 +242,7 @@ const AI = {
         if (this.edgeNear(w, d)) d = -d;   // never walk toward a drop
         if (!this.edgeNear(w, d)) { this.st = 'move'; this.moved = 0; this.dir = d; this.bdir = d; this.t = (this.bfar ? 130 : 50) + rint(0, 45); this.stuck = 0; this.lastX = w.x; return; }
       }
+      if (!isBoss(w) && !w.minion && this.relocate(w)) return;   // HARD / HEROIC stage bots: move to a new spot FIRST, then think and shoot (see relocate)
       if (this.bspecial && !this.bdone) {   // SPECIAL TURN (after the walk): smash / roar / jump on the spot, or take off (dragon)
         this.bdone = true; const sp = w.rob.spec;
         if (sp === 'fly') { w.flyGoal = 150; w.spMul = SPECIAL_MUL; this.st = 'flyup'; this.t = 0; showBanner('⚠ ' + w.name + ' takes to the air!', '#ff7a3a'); return; }
