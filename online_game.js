@@ -32,7 +32,7 @@ const OnlineUI = (() => {
 #onl{position:fixed;inset:0;z-index:50;background:#0b1020;color:#eef3ff;font-family:var(--body,sans-serif);display:flex;align-items:center;justify-content:center;overflow:hidden}
 #onl[hidden]{display:none}
 #onl .center{display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;padding:16px;box-sizing:border-box;width:100%;height:100%;overflow:auto;background:radial-gradient(ellipse at 50% 30%,#18264a,#080c18)}
-#onl .center.ldscr{background-image:var(--ldbg),radial-gradient(ellipse at 50% 30%,#18264a,#080c18);background-position:center;background-size:cover;background-repeat:no-repeat}   /* 'Please wait' / connecting screens: the loading picture */
+#onl .center.ldscr{background-image:var(--ldbg),radial-gradient(ellipse at 50% 30%,#18264a,#080c18);background-position:center;background-size:contain;background-repeat:no-repeat}   /* 'Please wait' / connecting screens: the loading picture */
 #onl .box{background:rgba(12,18,34,.92);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:18px 20px;max-width:min(94vw,520px);width:100%;box-sizing:border-box;text-align:center}
 #onl h2{font-family:var(--disp,sans-serif);font-weight:400;font-size:24px;margin:0 0 8px;color:#ffc15a}
 #onl p{margin:6px 0;color:#c9d4ee;font-size:16px;line-height:1.35}
@@ -77,7 +77,7 @@ const OnlineUI = (() => {
 #onl .big{width:min(40vw,34vh,220px);aspect-ratio:1;object-fit:contain;filter:drop-shadow(0 8px 10px rgba(0,0,0,.6))}
 /* town */
 #onl .town{position:relative;width:100%;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#2aa3f0,#1568c6 58%,#0a3a86)}
-#onl .stage{--sw:max(100vw,177.78vh);position:absolute;left:50%;top:50%;width:var(--sw);aspect-ratio:16/9;transform:translate(-50%,-50%);background:url(assets/online/town.webp) 0 0/100% 100% no-repeat}
+#onl .stage{--sw:min(100vw,177.78vh);position:absolute;left:50%;top:50%;width:var(--sw);aspect-ratio:16/9;transform:translate(-50%,-50%);background:url(assets/online/town.webp) 0 0/100% 100% no-repeat}
 #onl .bd{position:absolute;transform:translateX(-50%);cursor:pointer;-webkit-tap-highlight-color:transparent}
 #onl .bd img{width:100%;display:block;filter:drop-shadow(0 .7vw .7vw rgba(0,0,0,.35));transition:transform .15s,filter .15s;transform-origin:50% 90%;-webkit-user-drag:none;pointer-events:none}
 #onl .bd:hover img,#onl .bd:active img{transform:scale(1.06);filter:drop-shadow(0 .7vw .7vw rgba(0,0,0,.35)) brightness(1.15)}
