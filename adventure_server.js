@@ -245,6 +245,10 @@ const CMINIONS = {
 };
 ADV_MAPS.forEach(M => { if (M.boss2 && CMINIONS[M.boss2.minion]) M.boss2.minionKind = CMINIONS[M.boss2.minion]; });
 
+// ===== SKELETON KING's small ones (Bone Imp / Sand Bone Imp): they walk and smash like before, but a player on FLOATING GROUND (or out of reach) is hit with a SMALL copy of the Skeleton King's bone =====
+// (same flying picture, spin, bone throw + bone hit mp3 as the king's own bone; small, no bomb scatter). dmg / speed / ss (size) here.
+['stormbone', 'tombking'].forEach(k => { const c = CMINIONS[k]; if (c) c.mw.proj = { spr: 'cimg:proj/C03_Storm_Skull_proj.png', ss: .4, speed: 9, g: .035, wind: 0, spin: .22, dmg: 12, blast: 22, hit: 'explosion_small', hs: .55, snd: 'mp3_bone_throw', hitSnd: 'bone_hit', hitGap: 5, knock: 0, life: 700 }; });
+
 // ===== POWER NEEDED =====
 // Every map shows the Power you should have to beat its boss next to YOUR Power (see powerOf in profile.js). It is only advice: you can enter with less.
 // The number is worked out from the boss (HP, armor, attack), so changing a boss changes it too. First map's boss = NEED_K. Add  need: 300  to a map to set it by hand.

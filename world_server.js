@@ -655,6 +655,39 @@ function flyShot(m, tg, spread = 0) {
   return spawnProj({ x: gx + m.face * 6, y: gy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, w: m.mw, p: pr, owner: m, kind: 'shot', fuse: 0, life: 700 });
 }
 
+// ---------------- boss-stage melee bots / Skeleton King imps: their ranged shot ----------------
+// Used by ai.js swarmStep when the target stands on FLOATING GROUND or cannot be reached on foot.
+const MINION_SHOOT_STAND = 240;    // a target on floating ground: the bot walks to about this many px (sideways) from him, then fires up at him
+const MINION_SHOOT_RANGE = 1000;   // farthest sideways distance a bot still fires at a target it cannot reach on foot
+function aimMinionShot(gx, gy, tx, ty, sp, g) {   // launch angle (radians) of a shot that flies THROUGH (tx, ty): the same flight the projectile makes (gravity g, no wind), terrain included
+  const T = G.terrain, base = Math.atan2(ty - gy, tx - gx), s = tx >= gx ? 1 : -1; let best = base, bd = 1e9;
+  for (let k = -4; k <= 60; k++) {   // flattest lob first, higher and higher until one clears the platform edge and reaches him
+    const a = base - s * k * .01; let x = gx, y = gy, vx = Math.cos(a) * sp, vy = Math.sin(a) * sp, md = 1e9;
+    for (let f = 0; f < 150; f++) {
+      vy += g; const n = Math.max(1, Math.ceil(Math.hypot(vx, vy) / 3)); let stop = false;
+      for (let i = 0; i < n; i++) { x += vx / n; y += vy / n; const d = Math.hypot(x - tx, y - ty); if (d < md) md = d; if (T.solid(x, y)) { stop = true; break; } }
+      if (stop || md < 20 || (vy > 0 && y > ty + 240)) break;
+    }
+    if (md < bd) { bd = md; best = a; if (md < 20) break; }
+  }
+  return { a: best, md: bd };   // md = how close the best shot gets to him (under ~24 = it really reaches him)
+}
+function minionLine(m, tg) {   // how well could this bot hit him from where it stands? (miss distance in px, small = clear shot)
+  const pr = m.mw.proj, [cx, cy] = bodyCenter(tg), [gx, gy] = gripWorld(m); return aimMinionShot(gx, gy, cx, cy, pr.speed || 9, pr.g || 0).md;
+}
+function minionShot(m, tg) {   // one projectile of the bot's own weapon (m.mw.proj), aimed so it really reaches the player
+  const wd = m.mw, pr = wd && wd.proj; if (!pr) return null;
+  const [cx, cy] = bodyCenter(tg), sp = pr.speed || 9, g = pr.g || 0, gun = !!(wd.art && wd.art !== 'M0_Blank' && Assets.wmeta && Assets.wmeta[wd.art]);
+  const setAim = a => { m.aim = Math.max(-80, Math.min(80, -Math.atan2(Math.sin(a), Math.max(.05, Math.cos(a) * m.face)) / D2R)); };   // the gun in his hands tilts to the shot
+  m.face = cx >= m.x ? 1 : -1;
+  let [gx, gy] = gripWorld(m); setAim(Math.atan2(cy - gy, cx - gx));
+  if (gun) [gx, gy] = muzzleWorld(m, { id: wd.art, hold: wd.hold }); else gx += m.face * 6;   // gun: out of the barrel / imp: out of the hand
+  const a = aimMinionShot(gx, gy, cx, cy, sp, g).a + rnd(-1.2, 1.2) * D2R; setAim(a);
+  const sn = pr.snd || ''; if (sn.slice(0, 4) === 'mp3_') Snd.mp3(sn.slice(4), .55); else if (sn) Snd.play(sn, .6);   // the weapon's own shoot mp3 (its hit mp3 plays when the shot lands: pr.hitSnd)
+  addFx('spark_hit', gx, gy, .5);
+  return spawnProj({ x: gx, y: gy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, w: wd, p: pr, owner: m, kind: 'shot', fuse: 0, life: pr.life || 700 });
+}
+
 // ---------------- boss stomp ----------------
 // When a player gets very close, the boss stamps its foot: earthquake, huge damage to every nearby player and craters in the floor.
 // Damage = STOMP_PCT of the player's MAX health (so it is almost a one-hit kill on every map, whatever your gear), never less than STOMP_DMG. Defense / armor do not reduce it.
@@ -683,15 +716,7 @@ function bossStompStep(w) {   // called every frame while the boss stomps; retur
 
 // ---------------- boss minions: 3 melee bots in round 1, then every 2 rounds ----------------
 const MINION_EVERY = 2, MINION_COUNT = 3, MINION_MAX = 6, MINION_HP = 45, MINION_SC = .85;   // rounds between summons / bots per summon / most bots alive at once / base HP (x enemy multipliers) / size
-// ---- HARD / HEROIC: the boss's melee bots grow WINGS ----
-// They fly instead of walking (ai.js wingStep: new spot on the ground or on a floating platform, dive at a player, swing, fly off and hover somewhere else) and the wings make them stronger.
-// WING_HP / WING_DMG = x health / x damage of a winged bot on NORMAL / HARD / HEROIC. Only the robot bots of a boss stage: the creature minions (whelps, calves, imps) keep their own moves.
-const WING_HP = [1, 1.35, 1.7], WING_DMG = [1, 1.2, 1.45];
-function wingify(m) {
-  const d = (G.adv && typeof Adventure !== 'undefined') ? Adventure.diff | 0 : 0; if (d < 1 || G.minionKind) return;
-  m.wingBot = true; m.hover = true; m.name = 'Winged ' + m.name;
-  m.hp = m.maxHp = Math.round(m.hp * WING_HP[Math.min(d, 2)]); m.mw = Object.assign({}, m.mw, { dmg: Math.round(m.mw.dmg * WING_DMG[Math.min(d, 2)]) });
-}
+// (the Hard / Heroic wings are gone: boss-stage melee bots walk on every difficulty, see swarmStep in ai.js)
 function summonMinions(boss) {
   const alive = G.worms.filter(w => w.minion && w.state !== 'dead' && w.state !== 'drown').length, n = Math.min(MINION_COUNT, MINION_MAX - alive); if (n <= 0) return;
   const T = G.terrain, tm = boss.team, hp = Math.max(1, Math.round(MINION_HP * (typeof ENEMY_MULT !== 'undefined' ? ENEMY_MULT : 1) * (typeof advDM === 'function' ? advDM() : 1) * (typeof BOSS_HP_MULT !== 'undefined' ? BOSS_HP_MULT : 1)));   // boss-stage mini bots have half health (BOSS_HP_MULT in adventure.js)
@@ -703,7 +728,7 @@ function summonMinions(boss) {
     const K = G.minionKind, rl = G.minionRobots.length ? G.minionRobots : [0], rob = K ? K.rob : Assets.robots.robots[rl[G.minionSeq % rl.length]], mw = K ? K.mw : MINION_WEAPONS[G.minionSeq % MINION_WEAPONS.length]; G.minionSeq++;
     const hpK = K ? Math.round(hp * (K.hpMul || 1)) : hp;
     const m = { team: tm, idx: 50 + G.minionSeq, sc: K ? K.sc : MINION_SC, name: K ? K.name : 'Minion', minion: true, hover: !!(K && K.fly), mw, rob, x: sx, y: sy - 2, vx: 0, vy: 0, hp: hpK, maxHp: hpK, face: sx < boss.x ? 1 : -1, aim: 0, state: 'air', knocked: false, bounces: 0, wf: 0, fi: 8, walkAcc: 0, walking: 0, flash: 0, frozen: 0, dt: 0, fallPeak: 0 };
-    wingify(m); G.worms.push(m); G.queue.push(m); made++; addFx('teleport', sx, sy - 30, 1.1);
+    G.worms.push(m); G.queue.push(m); made++; addFx('teleport', sx, sy - 30, 1.1);
   }
   if (made) { showBanner('⚠ ' + boss.name + ' summons ' + made + (G.minionKind ? ' ' + G.minionKind.name + 's!' : ' melee bots!'), '#ff4a4a'); Snd.play('boom', .6); shake(8); }
 }

@@ -234,15 +234,19 @@ Object.assign(SIG_WMETA, { 'C16_Werewolf_Claw': { muzzle: [170, 128], bbox: [0, 
 const bossWeaponOf = bossId => WEAPONS.find(w => w.boss === bossId) || null;
 const bossStatText = w => { if (!w) return ''; const p = w.proj, n = w.rockets || 1; return `${n > 1 ? n + ' rockets × ' : '1 rocket × '}${p.dmg} dmg · blast ${p.blast}${w.cluster ? ' · +' + w.cluster + ' bomblets (' + p.bomblet.dmg + ' dmg)' : ''}${p.freeze ? ' · freezes' : ''}${p.homing ? ' · homing' : ''}`; };   // text shown on the Adventure map screen
 
-// ===== BOSS MINION MELEE WEAPONS =====
-// A boss summons 3 melee bots in the first round and then every 2 rounds. Each bot carries one of these (picked in turn, so they look different).
-// dmg = damage of one swing (the boss's own +% ATK from adventure.js is added on top), range = reach in pixels, knock = push (0 = NO knockback, as it is now for all of them).  art = picture from assets/weapons/.
+// ===== BOSS MINION WEAPONS (guns) =====
+// A boss summons 3 bots in the first round and then every 2 rounds. Each bot carries one of these (picked in turn, so they look different).
+// NO swords any more: every bot holds a gun. On foot the bot still bashes with it when it reaches a player (dmg / range / fx below), but a player standing on FLOATING GROUND
+// (or one it cannot reach) is shot with the gun's own projectile (proj: speed / g gravity / dmg / blast / sprite) - see swarmStep in ai.js and minionShot in world.js.
+// proj.snd = shoot mp3 ('mp3_<key>' from sfx_files.js), proj.hitSnd = hit mp3. art = picture of the gun from assets/weapons/ (shown in the bot's hands).
+const MINION_SHOT = (id, art, name, desc, range, dmg, spr, ss, speed, blast, hit, snd, hitSnd) => ({ id, art, name, desc, ammo: Infinity, type: 'melee', range, dmg, knock: 0, fx: 'spark_hit', snd: 'slash', carve: 0, minion: true,
+  proj: { spr, ss, speed, g: .035, wind: 0, dmg, blast, hit, hs: .6, snd, hitSnd, hitGap: 5, knock: 0, life: 700 } });
 const MINION_WEAPONS = [
-  { id: 'M1_Scrap_Blade',  art: '19_Energy_Sword',    name: 'Scrap Blade',  desc: 'Quick melee slash',      ammo: Infinity, type: 'melee', range: 62, dmg: 7,  knock: 0,  fx: 'slash_cyan',   snd: 'slash', carve: 0, minion: true },
-  { id: 'M2_Rusty_Hatchet', art: '20_Battle_Axe',     name: 'Rusty Hatchet', desc: 'Heavy chop',           ammo: Infinity, type: 'melee', range: 66, dmg: 10, knock: 0, fx: 'slash_orange', snd: 'axe',   carve: 0, minion: true },
-  { id: 'M3_Bone_Scythe',  art: 'S14_Reaper_Scythe',  name: 'Bone Scythe',  desc: 'Long reach sweep',       ammo: Infinity, type: 'melee', range: 88, dmg: 8,  knock: 0,  fx: 'slash_cyan',   snd: 'slash', carve: 0, minion: true },
-  { id: 'M4_Storm_Trident', art: 'S16_Storm_Trident', name: 'Storm Trident', desc: 'Longest reach stab',    ammo: Infinity, type: 'melee', range: 96, dmg: 9,  knock: 0,  fx: 'slash_cyan',   snd: 'slash', carve: 0, minion: true },
-  { id: 'M5_Night_Fang',   art: 'S28_Night_Fang',     name: 'Night Fang',   desc: 'Short but vicious bite', ammo: Infinity, type: 'melee', range: 54, dmg: 12, knock: 0,  fx: 'slash_orange', snd: 'slash', carve: 0, minion: true },
+  MINION_SHOT('M1_Scrap_Blaster',  '01_Blaster_Pistol', 'Scrap Blaster',  'Shoots energy bolts',     56, 7,  'proj_bolt_cyan',   .55, 10,  14, 'energy_hit', 'mp3_common_shoot', 'common_hit'),
+  MINION_SHOT('M2_Rusty_Carbine',  '03_Assault_Rifle',  'Rusty Carbine',  'Shoots fast bullets',     60, 10, 'proj_bullet',      .75, 11,  12, 'spark_hit',  'mp3_rare_shoot',   'rare_hit'),
+  MINION_SHOT('M3_Plasma_Spitter', '06_Plasma_Rifle',   'Plasma Spitter', 'Spits plasma balls',      60, 8,  'proj_plasma',      .5,  9,   18, 'plasma_hit', 'mp3_epic_shoot',   'epic_hit'),
+  MINION_SHOT('M4_Mini_Rocket',    '12_Bazooka',        'Mini Rocket',    'Fires small rockets',     64, 9,  'proj_rocket',      .45, 8.5, 20, 'explosion_small', 'mp3_rare_shoot', 'rare_hit'),
+  MINION_SHOT('M5_Night_Shotgun',  '02_Pump_Shotgun',   'Night Shotgun',  'Blasts orange bolts',     54, 12, 'proj_bolt_orange', .55, 10,  14, 'spark_hit',  'mp3_common_shoot', 'common_hit'),
 ];
 
 // ===== DIVINE HEAL (Angelic Arm slot in the Profile, own Heal button in battle) =====

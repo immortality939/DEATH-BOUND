@@ -135,54 +135,52 @@ const AI = {
       if (++m.ft > 40) m.done = true;
     }
   },
-  // ---- HARD / HEROIC WINGED MELEE BOTS (wingify in world.js): they never stay in one place. Every turn: (1) fly to a new spot beside the nearest player (ground OR a floating platform),
-  //      (2) dive at him and swing once, (3) fly off to another spot far from every player and hover there - so a player rarely finds a bot standing next to him ----
-  wingSpot(m, tg, near) {   // a random place to land / hover: the ground or a platform at a random x. near = beside the player, else far from every player
-    const T = G.terrain, foes = aliveWorms().filter(e => e.team !== m.team);
-    for (let k = 0; k < 14; k++) {
-      const x = near ? clamp(tg.x + (Math.random() < .5 ? -1 : 1) * rnd(90, 330), edgeLo(90), edgeHi(90)) : rnd(edgeLo(110), edgeHi(110));
-      const ys = []; for (let y0 = 0, n = 0; n < 4; n++) { const sy = T.surfaceBelow(x, y0); if (sy < 0 || sy >= WATER_Y - 40) break; ys.push(sy); let y1 = sy; while (y1 < T.H && T.solid(x, y1)) y1++; y0 = y1 + 1; }   // every surface at this x, top to bottom
-      if (!ys.length) continue;
-      const y = ys[rint(0, ys.length - 1)];
-      if (Math.abs(x - m.x) < 110 && Math.abs(y - m.y) < 40) continue;   // it must really move
-      if (!near && foes.some(f => Math.abs(f.x - x) < 230)) continue;
-      return { x, y };
-    }
-    return null;
+  // ---- BOSS-STAGE MELEE BOTS (the robot bots of every boss stage + the Skeleton King's imps). NO wings, they cannot fly: they WALK. ----
+  // Every turn each bot picks ONE RANDOM player as its target and walks to him (jumping holes / walls, see scan below), then swings once.
+  // It SHOOTS instead (its weapon's projectile m.mw.proj, with the weapon's shoot + hit mp3, see minionShot in world.js) when
+  //   - the target stands on FLOATING GROUND: it walks to about MINION_SHOOT_STAND px from him and fires up at him. When the target comes back down to the floor it does NOT shoot: it walks to him and hits him.
+  //   - the target cannot be reached on foot (wall, deep hole, far corner): it fires from where it stands (while he is within MINION_SHOOT_RANGE px).
+  // The other small creatures (whelps, calves, wolves, slimes, baby dragons) have no m.mw.proj / their own scripts: they are not touched.
+  shooter(m) { return !!(m.minion && !m.hover && !m.ghost && m.mw && m.mw.proj); },
+  onPlatform(m, tg) {   // is the target on floating ground (higher than a bot can ever jump)?
+    const T = G.terrain, x = Math.max(0, Math.min(T.W - 1, Math.round(tg.x))), fy = T.floor && T.floor[x] != null ? T.floor[x] : null;
+    return fy != null ? (tg.y < fy - 60 && tg.y < m.y - 50) : tg.y < m.y - 80;
   },
-  wingStep(m) {
-    if (m.frozen > 0) { m.done = true; return; }
-    const foes = aliveWorms().filter(e => e.team !== m.team); if (!foes.length) { m.done = true; return; }
-    foes.sort((a, b) => Math.abs(a.x - m.x) - Math.abs(b.x - m.x)); const tg = foes[0], wd = m.mw;
-    const glide = (gx, gy, sp) => { const dx = gx - m.x, dy = gy - m.y; m.x += Math.sign(dx) * Math.min(sp, Math.abs(dx)); m.y += Math.sign(dy) * Math.min(sp * .85, Math.abs(dy)); if (Math.abs(dx) > 1.5) m.face = dx > 0 ? 1 : -1; return Math.abs(dx) < 2 && Math.abs(dy) < 2; };
-    if (m.fp == null) { m.fp = 1; m.ft = 0; m.ws = this.wingSpot(m, tg, true); m.flyGoal = rnd(50, 90); if (!m.ws) m.fp = 2; }
-    m.ft++;
-    if (m.fp === 1) {   // 1) fly to a new spot beside the nearest player
-      if (glide(m.ws.x, m.ws.y, 5.2) || m.ft > 260) { m.fp = 2; m.ft = 0; }
-    } else if (m.fp === 2) {   // 2) dive at him and swing once
-      m.flyGoal = 0; const dir = tg.x >= m.x ? 1 : -1; m.face = dir;
-      const [cx, cy] = bodyCenter(tg), dx = (cx - m.x) * dir, dy = cy - (m.y - 40);
-      if (dx < wd.range + 8 && dx > -14 && Math.abs(dy) < 46 && (m.flyOff || 0) < 10) { if (++m.mt > 8) { fireMelee(m, wd); m.fp = 3; m.ft = 0; m.ws = null; } return; }
-      glide(tg.x - dir * Math.max(10, wd.range * .55), tg.y, 5.2);
-      if (m.ft > 220) { m.fp = 3; m.ft = 0; m.ws = null; }
-    } else if (m.fp === 3) {   // 3) fly off to another spot, far from every player, and hover there
-      if (!m.ws) { m.ws = this.wingSpot(m, tg, false) || this.wingSpot(m, tg, true); m.flyGoal = rnd(40, 90); if (!m.ws) { m.done = true; return; } }
-      if (glide(m.ws.x, m.ws.y, 5) || m.ft > 260) m.done = true;
-    }
+  shootStart(m, tg) { m.sh = 1; m.st = 0; m.face = tg.x >= m.x ? 1 : -1; },
+  shootRun(m, tg) {   // aim a moment (the gun tilts up to him), fire ONE shot, short pause so the shot can leave, then this bot is finished
+    m.face = tg.x >= m.x ? 1 : -1; m.st = (m.st | 0) + 1;
+    if (m.sh === 1) {
+      const [cx, cy] = bodyCenter(tg); m.aim = clamp(-Math.atan2(cy - (m.y - 40), Math.max(10, Math.abs(cx - m.x))) / D2R, -75, 75);
+      if (m.st >= 18) { minionShot(m, tg); m.sh = 2; m.st = 0; }
+    } else if (m.st >= 36) { m.sh = 0; m.aim = 0; m.done = true; }
   },
   swarmStep(m) {
     if (m.ghost) return BOSS3.ghostStep(m);   // Death Reaper's ghosts: float to a player and explode (boss3.js)
-    if (m.wingBot) return this.wingStep(m);   // Hard / Heroic winged melee bots
     if (m.hover) return this.flyStep(m);
     if (m.state !== 'ground') return;   // in the air: wait to land
     if (m.frozen > 0) { m.done = true; return; }
     const foes = aliveWorms().filter(e => e.team !== m.team); if (!foes.length) { m.done = true; return; }
-    foes.sort((a, b) => Math.abs(a.x - m.x) - Math.abs(b.x - m.x)); const tg = foes[0], wd = m.mw, dir = tg.x >= m.x ? 1 : -1, sc = m.sc || 1;
-    const [cx, cy] = bodyCenter(tg), dx = (cx - m.x) * dir, dy = cy - (m.y - 40);
-    if (dx < wd.range + 8 && dx > -14 && Math.abs(dy) < 46) {   // in reach: swing once, then it is finished
+    const shoots = this.shooter(m); let tg;
+    if (shoots) {   // a random player, picked once per turn (a new one only if he is gone)
+      if (m.tgT !== G.turnCount) { m.tgT = G.turnCount; m.tg = null; m.sh = 0; m.st = 0; m.bt = 0; m.bd = 0; m.bs = 0; m.aim = 0; }
+      if (!m.tg || !foes.includes(m.tg)) m.tg = foes[rint(0, foes.length - 1)];
+      tg = m.tg;
+    } else { foes.sort((a, b) => Math.abs(a.x - m.x) - Math.abs(b.x - m.x)); tg = foes[0]; }
+    const wd = m.mw, dir = tg.x >= m.x ? 1 : -1, sc = m.sc || 1;
+    const [cx, cy] = bodyCenter(tg), dx = (cx - m.x) * dir, dy = cy - (m.y - 40), adx = Math.abs(cx - m.x);
+    if (shoots && m.sh) return this.shootRun(m, tg);   // already shooting
+    const plat = shoots && this.onPlatform(m, tg);
+    const giveUp = () => { if (shoots && adx <= MINION_SHOOT_RANGE) this.shootStart(m, tg); else m.done = true; };   // cannot walk to him: shoot from here if he is in range
+    if (!plat && dx < wd.range + 8 && dx > -14 && Math.abs(dy) < 46) {   // in reach: swing once, then it is finished
       m.face = dir; if (++m.mt > 12) { fireMelee(m, wd); m.done = true; } return;
     }
-    if (++m.mwalk > 600 || m.fail > 3 || m.jumps > 6) { m.done = true; return; }
+    if (plat && adx <= MINION_SHOOT_STAND + 60) {   // target on floating ground and close enough: find a spot on the floor with a CLEAR shot up at him (not blocked by the underside of his platform), then fire
+      if (m.bt % 6 === 0 && minionLine(m, tg) < 24 || m.bt > 320) { this.shootStart(m, tg); return; }
+      m.bt++; if (!m.bd) m.bd = dir; if (adx < 40 || adx > MINION_SHOOT_STAND + 60) m.bd = adx < 40 ? -dir : dir;   // sweep: toward him, past his platform edge, then back the other way
+      const x0 = m.x; walkWorm(m, m.bd); if (Math.abs(m.x - x0) < .01) { if (++m.bs > 6) { m.bd = -m.bd; m.bs = 0; } } return;
+    }
+    if (++m.mwalk > 600) { m.done = true; return; }   // walked as long as a turn allows (a far player on a free floor): just stop, it does not shoot
+    if (m.fail > 3 || m.jumps > 6) { giveUp(); return; }   // the way is really blocked: shoot instead
     if (m.jx != null) {   // walking to the exact take-off spot
       if (Math.abs(m.x - m.jx) < .73) { m.face = dir; jumpWorm(m, false); m.jx = null; m.jumps++; m.scanT = 0; return; }
       const mv = m.jx > m.x ? 1 : -1; const x0 = m.x; walkWorm(m, mv); if (Math.abs(m.x - x0) < .01) { if (++m.mstuck > 8) { m.jx = null; m.fail++; m.mstuck = 0; m.scanT = 0; } } else m.mstuck = 0;
@@ -192,7 +190,7 @@ const AI = {
     const r = m.scanR;
     if (r.free) { const x0 = m.x; walkWorm(m, dir); if (Math.abs(m.x - x0) < .01) { if (++m.mstuck > 6) { m.mstuck = 0; m.scanT = 0; m.fail++; } } else m.mstuck = 0; return; }
     if (r.jx != null) { m.jx = r.jx; m.scanR = null; m.mstuck = 0; return; }
-    m.done = true;   // cannot get past: stop here
+    giveUp();   // cannot get past: shoot from here (or stop)
   },
   // ---- boss minion (melee bot): walk to the closest player and swing its weapon ----
   minion(w) {
