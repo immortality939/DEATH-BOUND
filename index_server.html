@@ -11,9 +11,9 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 #app{position:fixed;inset:0;background:var(--bg)}
 /* LOADING BACKGROUND (online): your picture assets/online/loading_background.webp comes from the app (APK), like every other online picture. Used by the logo loading screen below, the 'Please wait' screens (online_game.js) and the Adventure character loading screen (adventure_lobby.js) */
 :root{--ldbg:linear-gradient(rgba(8,4,20,.4),rgba(8,4,20,.64)),url(assets/online/loading_background.webp)}
-#loading{background-image:var(--ldbg),radial-gradient(ellipse at 50% 30%,#3a1766 0%,#1a0b30 55%,#07040f 100%);background-position:center;background-size:contain;background-repeat:no-repeat}
+#loading{background-image:var(--ldbg),radial-gradient(ellipse at 50% 30%,#3a1766 0%,#1a0b30 55%,#07040f 100%);background-position:center;background-size:100% 100%;background-repeat:no-repeat}
 #loading .tag{text-shadow:0 2px 8px #000}
-#splash{position:fixed;inset:0;z-index:99;background:#12081f url(assets/splash_l.webp) center/contain no-repeat;transition:opacity .5s;display:flex;align-items:flex-end;justify-content:center}
+#splash{display:none !important;position:fixed;inset:0;z-index:99;background:#12081f url(assets/splash_l.webp) center/100% 100% no-repeat;transition:opacity .5s;display:flex;align-items:flex-end;justify-content:center}
 #splash.out{opacity:0;pointer-events:none}
 @media (orientation:portrait){#splash{background-image:url(assets/splash_p.webp)}}
 #splash .sb{width:min(320px,60vw);height:8px;margin-bottom:calc(3.2vh + env(safe-area-inset-bottom,0px));background:rgba(0,0,0,.45);border-radius:6px;overflow:hidden;border:1px solid rgba(255,255,255,.25)}
