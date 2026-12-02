@@ -13,7 +13,7 @@
   const BASES = [''];
   const FILES = {
     rp_blast: 'death reaper blast.mp3', rp_slash: 'death reaper slash attack.mp3',
-    dd_fire: 'demon dragon and lava hound basick attack fire.mp3', wing_fly: 'demon dragon and lava hound flying.mp3', dd_roar: 'demon dragon roar.mp3',
+    dd_fire: 'demon dragon and lava hound basick attack fire.mp3', wing_fly: 'demon dragon and lava hound flying.mp3', dd_roar: 'demon dragon roar.mp3', dd_hit: 'demon dragon hit.mp3',
     gm_walk: 'golem footstep walking.mp3', slime_near: 'king slime near attack.mp3', slime_smash: 'king slime smash ground.mp3',
     lh_flame: 'lava hound floor flame.wav', lh_up: 'lava hound power up flame.mp3', lh_rock_fall: 'flaming rock falling.mp3', lh_rock_hit: 'flaming rock hit.mp3', orc_spear_hit: 'orc spear hit impact.mp3',
     sk_poison: 'scorpion king poison shoot.wav', sk_slam: 'scorpion king slam player attack.mp3', ww_claw: 'werewolf basic attack.mp3', ww_berserk: 'werewolf_berserker_attack.mp3',
