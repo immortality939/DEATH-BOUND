@@ -822,7 +822,7 @@ function updateGame() {
     if (G.phase === 'aim') { G.timer--; if (G.timer <= 0) { G.charging = false; endTurnNow(); } if (G.timer % 60 === 0 && G.timer <= 300 && G.timer > 0) Snd.play('tick'); }
     else if (G.phase === 'retreat') { G.timer--; if (G.timer <= 0) endTurnNow(); }
     else if (G.phase === 'shooting') { updateShooting(); if (++G.shootT > 1500) { G.burst = null; G.volley = null; G.flameT = 0; G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; } }
-    else if (G.phase === 'settle') { G.settleT++; if (G.settleT > 50 && settled()) { startTurn(); } else if (G.settleT > 420) { for (const wm of G.worms) if (wm.state === 'air') rescueWorm(wm); G.projs = G.projs.filter(p => p.kind === 'mine'); G.burst = null; G.volley = null; G.flameT = 0; if (G.settleT > 480) startTurn(); } }
+    else if (G.phase === 'settle') { G.settleT++; if (G.settleT > 50 && settled()) { startTurn(); } else if (G.settleT > 420) { for (const wm of G.worms) if (wm.state === 'air') rescueWorm(wm); if (!G.projs.some(p => !p.dead && p.kind === 'shot') || G.settleT > 7200) { G.projs = G.projs.filter(p => p.kind === 'mine'); G.burst = null; G.volley = null; G.flameT = 0; if (G.settleT > 480) startTurn(); } } }   // a shot still flying is NEVER removed after 7 s any more (a very high angle shot needs ~7 s to come down): the turn waits for it (2 min safety cap only)
     if (!G.swarm && (w.state === 'dead' || w.state === 'drown')) { if (G.phase === 'aim' || G.phase === 'retreat' || G.phase === 'shooting') { G.burst = null; G.volley = null; G.flameT = 0; G.phase = 'settle'; G.settleT = 0; } }
     // aim weapon rotates only when grounded; sprite frame
     if (curTeam().cpu && !G.swarm) AI.update(w);
