@@ -292,10 +292,10 @@ const Adventure = {
     if (st.boss) { const bw = bossWeaponOf(st.bossId || 'boss_' + ADV_MAPS[this.mi].id); return `BOSS · ${st.bossName} · ${Math.round(eHp(st) * COOP_HP_FULL)} HP · ${st.def || 0}% armor${bw ? ' · ' + bw.name + ' (' + Math.round(bw.proj.dmg * (1 + ePow(st) / 100)) + ' dmg)' : ''}`; }
     const er = Assets.robots.robots[this.enemyRobot(st)], ew = WEAPONS.find(w => w.sig === er.id); return `${st.n} × ${er.name} · ${Math.round(eHp(st) * COOP_HP_FULL)} HP each${ew ? ' · ' + ew.name + ' (hits for ' + enemyHit(ew, st) + ')' : ''}`;
   },
-  unlocked(mi) { return true; /* FREE PLAY: all maps open */ if (mi <= 0) return true; const P = ADV_MAPS[mi - 1]; return this.cleared(P.id, 0) >= P.stages.length; },   // a map opens once the one before it is conquered (no skipping)
+  unlocked(mi) { return true; /* FREE PLAY: all maps open */ if (mi <= 0) return true; const P = ADV_MAPS[mi - 1]; return this.cleared(P.id, 0) >= this.stagesOf(P, 0).length; },   // a map opens once the one before it is conquered (no skipping)
   open() {
     this.active = true; G.mode = 'menu'; $('over').hidden = true;
-    const first = ADV_MAPS.findIndex(M => this.cleared(M.id, 0) < M.stages.length);   // jump to the first map not yet conquered on NORMAL
+    const first = ADV_MAPS.findIndex(M => this.cleared(M.id, 0) < this.stagesOf(M, 0).length);   // jump to the first map not yet conquered on NORMAL
     if (first >= 0) this.mi = first;   // jump to the map you are on; if everything is conquered, stay on the current one
     this.build(); UI.show('adventure');
   },
