@@ -90,6 +90,8 @@ function hurt(w, dmg, opt = {}) {
   if (typeof POW !== 'undefined') POW.onHit(w, dmg, opt);   // the player's POW meter fills faster the harder he is hit
   if (w.hp <= 0) { w.hp = 0; killWorm(w); }
 }
+// the 10 Adventure bosses that carry a rocket launcher (weapons B01..B10) get the boss death explosion; everybody else (players, enemies, small bots, creature bosses) the player one
+function isRocketBoss(w) { const id = w && w.rob && w.rob.id; return !!id && String(id).indexOf('boss_') === 0 && WEAPONS.some(x => x.boss === id && /^B\d\d_/.test(x.id)); }
 function killWorm(w) { w.state = 'dead'; w.dt = 0; w.vx = w.vy = 0; w.exploded = false; }
 // ---- limits so nothing leaves the map for good ----
 const KNOCK_MAX = 13;       // fastest a blast can push a robot (up / sideways). 13 = about 280 px high, then it falls back down normally
@@ -189,7 +191,7 @@ function updateWorm(w) {
   if (w.hover && w.state !== 'dead' && w.state !== 'drown') { w.vx = w.vy = 0; w.state = 'ground'; w.knocked = false; return; }   // baby dragons fly: no gravity, they cannot fall or drown
   if (w.state === 'dead') {
     w.dt++;
-    if (w.dt === 11 && !w.exploded) { w.exploded = true; explode(w.x, w.y - 40 * sc, 42 * sc, 20, { fx: null, silent: false, knock: 5, noKnock: isSlimeMinion(w), owner: w }); Snd.play('boom', .8); }   // owner: a dying minion's blast doesn't hurt the boss side
+    if (w.dt === 11 && !w.exploded) { w.exploded = true; explode(w.x, w.y - 40 * sc, 42 * sc, 20, { fx: null, silent: true, knock: 5, noKnock: isSlimeMinion(w), owner: w }); Snd.play(isRocketBoss(w) ? 'mp3_boss_death' : 'mp3_player_death'); }   // owner: a dying minion's blast doesn't hurt the boss side
     return;
   }
   if (w.state === 'drown') { w.dt++; w.y += .9; return; }
