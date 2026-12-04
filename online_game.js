@@ -402,13 +402,36 @@ const OnlineUI = (() => {
   })();
 
   // ---------- server calls ----------
-  async function api(path, body, token) {
+  // ---------- PLAY INTEGRITY: proves to the server that this is the real game installed from Google Play ----------
+  // The app (MainActivity) gives the page AndroidApp.requestIntegrity(nonce, id) and answers with window.__dbIntegrityResult(id, token, error).
+  // Once per login: nonce from the server -> token from Google (through the app) -> back to the server. If the server answers 403 INTEGRITY, api() runs it again and retries.
+  const integ = { p: {}, fail: {}, id: 0 };
+  const appBridge = () => { try { return window.AndroidApp || (window.parent && window.parent.AndroidApp) || null; } catch (e) { return null; } };
+  async function integrityRun(token) {
+    const A = appBridge(); if (!A || typeof A.requestIntegrity !== 'function') throw new Error('integrity not available');
+    const n = await api('/api/integrity/nonce', {}, token); if (n.verified) return;
+    const tok = await new Promise((res, rej) => {
+      const id = ++integ.id, P = window.parent || window, to = setTimeout(() => rej(new Error('integrity timeout')), 12000);
+      P.__dbIntegrityResult = (rid, t, err) => { if (rid !== id) return; clearTimeout(to); t ? res(t) : rej(new Error(err || 'integrity failed')); };
+      try { A.requestIntegrity(n.nonce, id); } catch (e) { clearTimeout(to); rej(e); }
+    });
+    await api('/api/integrity/verify', { token: tok }, token);
+  }
+  function integrityGate(token, force) {   // errors are swallowed on purpose: the SERVER decides (in 'log' mode it never blocks)
+    if (!force) { if (integ.p[token]) return integ.p[token]; if (Date.now() - (integ.fail[token] || 0) < 60000) return Promise.resolve(); }
+    return integ.p[token] = integrityRun(token).catch(() => { integ.fail[token] = Date.now(); delete integ.p[token]; });
+  }
+  async function api(path, body, token, retried) {
     if (/YOUR-SERVER/.test(ONLINE_API)) throw new Error('The online server address is not set yet.');
+    if (token && !retried && !/\/integrity\//.test(path)) await integrityGate(token);
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), /\/(poll|report|fight|board)$/.test(path) ? 10000 : 75000);   // a free Render server can need ~1 minute to wake up (login etc.) - but the polls / fight / report calls of a running game give up after 10 s, so a lost signal is noticed fast instead of hanging for over a minute
     try {
       const r = await fetch(ONLINE_API + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body || {}), signal: ctl.signal });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) { const e = new Error(j.error || 'Server error'); e.status = r.status; throw e; }
+      if (!r.ok) {
+        if (r.status === 403 && j.code === 'INTEGRITY' && token && !retried && !/\/integrity\//.test(path)) { delete integ.p[token]; await integrityGate(token, true); return api(path, body, token, true); }   // not verified (server restarted / first call): verify now, then try again once
+        const e = new Error(j.error || 'Server error'); e.status = r.status; throw e;
+      }
       return j;
     } catch (e) { if (e.name === 'AbortError') throw new Error('The server did not answer. Try again.'); if (e instanceof TypeError) throw new Error('Cannot reach the online server. Check your internet and try again.'); throw e; }
     finally { clearTimeout(t); }
