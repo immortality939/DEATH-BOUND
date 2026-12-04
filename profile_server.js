@@ -810,7 +810,19 @@ const Pay = {
     } catch (e) { say((e && e.message) || 'Could not open the payment page.'); }
     this.busy = false;
   },
-  open() { const p = this.pend(); if (!p || !p.url) return false; let w = null; try { w = window.open(p.url, '_blank'); } catch (e) { } if (!w) { try { location.href = p.url; } catch (e) { return false; } } return true; },
+  open() {
+    const p = this.pend(); if (!p || !p.url) return false; const u = p.url;
+    // 1) the app's own bridge (same one appversion.js uses for the Play Store): opens the phone's browser even when the tap is old (the QR/PayMongo page takes longer to create than PayPal, so window.open was blocked)
+    try {
+      if (window.AndroidApp && typeof window.AndroidApp.openUrl === 'function') {
+        window.AndroidApp.openUrl(u);
+        setTimeout(() => { if (!document.hidden) { try { window.open(u, '_blank'); } catch (e) { } } }, 1800);   // the app did not leave to the browser: try the normal way too
+        return true;
+      }
+    } catch (e) { }
+    // 2) normal browser / old app without the bridge
+    let w = null; try { w = window.open(u, '_blank'); } catch (e) { } if (!w) { try { location.href = u; } catch (e) { return false; } } return true;
+  },
   copy(say) {
     const p = this.pend(); if (!p || !p.url) return;
     const fb = () => { try { const t = document.createElement('textarea'); t.value = p.url; document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); say(ok ? 'Link copied. Open Chrome, paste it in the address bar and pay. Then come back and press "I paid - check".' : 'Could not copy. Link: ' + p.url); } catch (e) { say('Could not copy. Link: ' + p.url); } };
