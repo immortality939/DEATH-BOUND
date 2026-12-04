@@ -88,19 +88,3 @@ const MAP_SWAPS = [['ember', 'dunes'], ['marble', 'void']];
   { const A = BAL.dunes && BAL.dunes[2], R = BAL.ruins && BAL.ruins[2]; if (A && R && A[6] && R[5]) { const t = A[6]; A[6] = R[5]; R[5] = t; } }
   console.log('mapswap.js loaded - map order: ' + ADV_MAPS.map(m => m.id).join(', '));
 })();
-
-// ===== ONLINE ADVENTURE: BOSS STAGES ONLY =====
-// Every map (NORMAL / HARD / HEROIC) keeps only its boss stages: the ordinary enemy stages are not offered any more. This is the LAST wrapper of Adventure.stagesOf, so every number patch above
-// (BAL table, Golem / Slime King / ... patches) has already run on the full list (their stage numbers stay right) and the result is filtered afterwards.
-// NORMAL = the robot boss, HARD = robot boss + creature boss, HEROIC = the creature / third boss(es). Room total, stage counter, loot, music and the server all follow the shorter list.
-// To bring the normal stages back, delete this block.
-(function () {
-  if (typeof Adventure === 'undefined' || typeof Adventure.stagesOf !== 'function') return;
-  const _so = Adventure.stagesOf, MEMO = new WeakMap();
-  Adventure.stagesOf = function () {
-    const L = _so.apply(this, arguments); if (!Array.isArray(L)) return L;
-    let o = MEMO.get(L); if (!o) { o = L.filter(s => s && s.boss); if (!o.length) o = L; MEMO.set(L, o); }
-    return o;
-  };
-  console.log('boss-stages-only loaded');
-})();
