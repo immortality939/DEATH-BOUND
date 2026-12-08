@@ -327,10 +327,10 @@ const ArenaFight = (() => {
         stat('Loading the battlefield...');
         const R = Assets.robots.robots, used = new Set(match.teams.flat().map(x => Math.max(0, Math.min(x.robot | 0, R.length - 1))));
         await Promise.all([...used].map(k => loadImage(R[k].death)));
-        await Promise.all(['sky', 'far', 'mid', 'near'].map(l => loadImage(Assets.bg[mp.bg][l])));
+        await Promise.all(['sky', 'far', 'mid', 'near'].filter(l => Assets.bg[mp.bg][l]).map(l => loadImage(Assets.bg[mp.bg][l])));
         await Promise.all(R.map(r => loadImage(r.sheet)));
         await loadImage(mp.img);
-        await prewarmImages([mp.img, Assets.fx.explosion_big && Assets.fx.explosion_big.file, Assets.fx.explosion_small && Assets.fx.explosion_small.file].concat(['sky', 'far', 'mid', 'near'].map(l => Assets.bg[mp.bg][l]), [...used].flatMap(k => [R[k].sheet, R[k].death])));   // decode the pictures now (loading screen), not in the first frames of the fight
+        await prewarmImages([mp.img, Assets.fx.explosion_big && Assets.fx.explosion_big.file, Assets.fx.explosion_small && Assets.fx.explosion_small.file].concat(['sky', 'far', 'mid', 'near'].filter(l => Assets.bg[mp.bg][l]).map(l => Assets.bg[mp.bg][l]), [...used].flatMap(k => [R[k].sheet, R[k].death])));   // decode the pictures now (loading screen), not in the first frames of the fight
         const im = getImg(mp.img); if (!im || !im.complete || !im.naturalWidth) throw new Error('map picture missing (' + mp.img + ')');
         if (f.finished) return;
         const ridx = Math.max(0, Math.min(C.player.robot | 0, R.length - 1));

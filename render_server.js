@@ -11,9 +11,13 @@ let VIEW = { z: 1, cx: 0, cy: 0, W: 0, H: 0 };
 
 function drawBackground(ctx, W, H, theme, camX, camY, z) {
   const bg = Assets.bg[theme], sky = getImg(bg.sky);
-  if (sky) ctx.drawImage(sky, 0, 0, W, H); else { ctx.fillStyle = '#4a90d9'; ctx.fillRect(0, 0, W, H); }
+  if (sky && bg.cover && sky.width > 1) {   // ARENA maps: one full scenery picture, cover-fitted (no stretching) and slid a little with the camera
+    const k = Math.max(W / sky.width, H / sky.height), vw = W / k, vh = H / k, tx = Math.max(0, Math.min(1, camX / WORLD_W));
+    ctx.drawImage(sky, (sky.width - vw) * tx, (sky.height - vh) / 2, vw, vh, 0, 0, W, H);
+  } else if (sky) ctx.drawImage(sky, 0, 0, W, H); else { ctx.fillStyle = '#4a90d9'; ctx.fillRect(0, 0, W, H); }
   const pf = [.06, .12, .22], names = ['far', 'mid', 'near'], fills = BG_FILL[theme];
   for (let i = 0; i < 3; i++) {
+    if (!bg[names[i]]) continue;
     const im = getImg(bg[names[i]]); if (!im) continue;
     const s = H * (.62 + i * .04) / 520, tw = im.width * s, th = im.height * s;
     const off = -((camX * z * pf[i]) % tw + tw) % tw, yTop = H * (.34 + i * .06) + (WORLD_H * .5 - camY) * z * pf[i] * .6;

@@ -502,6 +502,7 @@ function newGame(setup) {
   xs.forEach((x, k) => {
     const t = order[k]; let sx = x, sy = T.surfaceBelow(sx, 0), tries = 0;
     while ((sy < 0 || sy > WATER_Y - 50) && tries++ < 30) { sx += rnd(-90, 90); sy = T.surfaceBelow(clamp(sx, 40, WORLD_W - 40), 0); }
+    if (sy < 0 || sy > WATER_Y - 50) { for (let d = 0; d < WORLD_W; d += 20) for (const sg of [1, -1]) { const tx = clamp(x + sg * d, 40, WORLD_W - 40), ty = T.surfaceBelow(tx, 0); if (ty >= 0 && ty <= WATER_Y - 50 && !G.worms.some(o => Math.abs(o.x - tx) < 80)) { sx = tx; sy = ty; d = WORLD_W; break; } } }   // no ground near the spot (maps with a wide gap): use the nearest solid ground, never the sea
     if (sy < 0) { sy = 400; }
     const pk = plan ? plan[k] : null, sc = pk && pk.sc || 1, baseHp = pk && pk.hp != null ? pk.hp : 100, bhp = (G.teams[t].bonus && G.teams[t].bonus.hp) | 0;
     carveSpawn(sx, sy, sc);
