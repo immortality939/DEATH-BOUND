@@ -495,7 +495,7 @@ function newGame(setup) {
     G.teams.push({ idx: i, side: setup.sides && setup.sides[i] != null ? setup.sides[i] : null, name: (setup.names && setup.names[i]) || TEAM_NAMES[i], color: (setup.colors && setup.colors[i]) || TEAM_COLORS[i], cpu: tm.cpu, robot: tm.robotObj || Assets.robots.robots[tm.robot], ammo, sel: shopW ? WEAPONS.indexOf(shopW) : Math.max(0, WEAPONS.findIndex(w => w.sig === robId || w.boss === robId)), next: 0, bonus, pots: [0, 1].map(i => bonus && bonus.pots && bonus.pots[i] && !tm.cpu ? Object.assign({}, bonus.pots[i], { left: bonus.pots[i].uses }) : null) });   // start with your own signature (or boss) weapon selected
   });
   const plan = setup.plan || null;   // Adventure: exact spawn list [{ team, x, sc, hp, name }]; normal matches leave it null
-  const total = plan ? plan.length : nT * per, xs = []; for (let k = 0; k < total; k++) xs.push(plan ? plan[k].x : lerp(330, WORLD_W - 330, (k + .5) / total) + rnd(-50, 50));
+  const total = plan ? plan.length : nT * per, xs = []; for (let k = 0; k < total; k++) xs.push(plan ? plan[k].x : lerp(...((G.map && G.map.spawnX) || [330, WORLD_W - 330]), (k + .5) / total) + rnd(-50, 50));
   // interleave teams across the map
   const order = []; for (let k = 0; k < total; k++) order.push(plan ? plan[k].team : k % nT); if (!plan) for (let i = order.length - 1; i > 0; i--) { const j = rint(0, i); [order[i], order[j]] = [order[j], order[i]]; }
   const cnt = new Array(nT).fill(0);

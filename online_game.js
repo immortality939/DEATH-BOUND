@@ -1167,7 +1167,6 @@ const OnlineUI = (() => {
     return { root, get player() { return session.player; }, h, beep, toast: toastMsg, robots, robotImg, chatBox: () => chatBox(session.player), back: town, launch: (kind, ret) => { retFn = ret; launch(kind); }, reopenArena: openArena, openIcon: id => iconPop({ id, name: id }), live: Live, info: myInfo, fight: startFight, friends: () => friendList, friendsPop, hall: hallPop, quest: questEv };
   }
   async function startFight(match, cb) {   // ARENA FIGHT: the real battle between the players of a match (arena_fight.js, downloaded from GitHub like the arena itself)
-    if (typeof MAP_RUNS === 'undefined' || !MAP_RUNS.atlas) await loadExtra('arena_maps_runs.js');
     if (typeof ArenaFight === 'undefined') await loadExtra('arena_fight.js');
     if (typeof ArenaFight === 'undefined') throw new Error('arena_fight.js did not load');
     const fc = { get player() { return session.player; }, toast: toastMsg, expired,
