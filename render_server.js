@@ -389,27 +389,20 @@ function renderGame(ctx, W, H) {
     if (h.spot) { ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(h.spot[0], h.spot[1]); ctx.stroke(); }
     ctx.restore();
   }
-  // aiming reticle and power trail
+  // (the old crosshair circle and green power dots are gone: the red dotted line in the dome shows the shot)
   const w = G.activeWorm;
+  // angle dome (DDTank style): a HALF dome in front of the robot. The red dotted line starts at the weapon's muzzle (where the shot really leaves) and stops exactly on the dome edge. The degrees sit just outside it.
   if (w && G.mode === 'play' && G.phase === 'aim' && w.state === 'ground' && w.frozen <= 0 && !curTeam().cpu) {
-    const wd = curWeapon(), [mx, my] = muzzleWorld(w, wd), d = aimDir(w), col = curTeam().color;
-    const rx = mx + d[0] * 110, ry = my + d[1] * 110; ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.globalAlpha = .9; ctx.beginPath(); ctx.arc(rx, ry, 9, 0, 6.283); ctx.moveTo(rx - 14, ry); ctx.lineTo(rx - 5, ry); ctx.moveTo(rx + 5, ry); ctx.lineTo(rx + 14, ry); ctx.moveTo(rx, ry - 14); ctx.lineTo(rx, ry - 5); ctx.moveTo(rx, ry + 5); ctx.lineTo(rx, ry + 14); ctx.stroke(); ctx.restore();
-    if (G.charging) { const n = 14; for (let i = 1; i <= n; i++) { const u = i / n; if (u > G.charge / POW_MAX) break; const dd = 26 + u * 90; ctx.fillStyle = `hsl(${120 - u * 120},95%,58%)`; ctx.beginPath(); ctx.arc(mx + d[0] * dd, my + d[1] * dd, 2.5 + u * 3.2, 0, 6.283); ctx.fill(); } }
-  }
-  // angle dome (DDTank style): a round dome around the robot with a red dotted line along the aim angle. The line stops exactly on the dome (no overdraw); the degrees sit just outside it.
-  if (w && G.mode === 'play' && G.phase === 'aim' && w.state === 'ground' && w.frozen <= 0 && !curTeam().cpu) {
-    const [bx, by] = bodyCenter(w), d = aimDir(w), deg = Math.round(w.aim), R = 92 * Math.max(1, Math.min(1.8, w.sc || 1)), fc = w.face, txt = (deg > 0 ? '+' : '') + deg + '°';
+    const [bx, by] = bodyCenter(w), [mx, my] = muzzleWorld(w, curWeapon()), d = aimDir(w), deg = Math.round(w.aim), R = 92 * Math.max(1, Math.min(1.8, w.sc || 1)), fc = w.face, txt = (deg > 0 ? '+' : '') + deg + '°';
     const th = a => Math.atan2(-Math.sin(a * D2R), fc * Math.cos(a * D2R));   // aim angle (degrees, 0 = straight ahead, + = up) -> canvas angle
     const a0 = th(-88), a1 = th(88), ccw = fc > 0;   // the forward half of the circle, from straight down to straight up
+    const ox = mx - bx, oy = my - by, bq = ox * d[0] + oy * d[1], cq = ox * ox + oy * oy - R * R, t = Math.max(8, -bq + Math.sqrt(Math.max(0, bq * bq - cq))), ex = mx + d[0] * t, ey = my + d[1] * t;   // where the shot line meets the dome
     ctx.save(); ctx.lineCap = 'round';
-    ctx.globalAlpha = .9; ctx.fillStyle = 'rgba(120,190,255,.10)'; ctx.beginPath(); ctx.moveTo(bx, by); ctx.arc(bx, by, R, a0, a1, ccw); ctx.closePath(); ctx.fill();   // glassy half-dome
-    ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(bx, by, R, 0, 6.2832); ctx.stroke();                                           // the whole circle, faint
-    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(bx, by, R, a0, a1, ccw); ctx.stroke();                                          // the dome edge
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(bx, by, R, a0, a1, ccw); ctx.stroke();                                          // the half-dome edge
     for (let a = -60; a <= 60; a += 30) { const c = Math.cos(th(a)), s = Math.sin(th(a)), l = a === 0 ? 9 : 6; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx + c * (R - l), by + s * (R - l)); ctx.lineTo(bx + c * R, by + s * R); ctx.stroke(); }
-    ctx.setLineDash([3, 7]); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(bx + d[0] * 16, by + d[1] * 16); ctx.lineTo(bx + d[0] * R, by + d[1] * R); ctx.stroke();   // red dotted aim line (dark shadow first)
-    ctx.strokeStyle = '#ff3b30'; ctx.lineWidth = 3.2; ctx.beginPath(); ctx.moveTo(bx + d[0] * 16, by + d[1] * 16); ctx.lineTo(bx + d[0] * R, by + d[1] * R); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = '#ff3b30'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(bx + d[0] * R, by + d[1] * R, 3.6, 0, 6.2832); ctx.fill(); ctx.stroke();   // end dot sits ON the dome edge
-    const tx = bx + d[0] * (R + 24), ty = by + d[1] * (R + 24) + 6; ctx.font = '800 18px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(txt, tx, ty); ctx.fillStyle = '#fff'; ctx.fillText(txt, tx, ty); ctx.restore();
+    ctx.setLineDash([3, 7]); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(ex, ey); ctx.stroke();   // red dotted aim line (dark shadow first)
+    ctx.strokeStyle = '#ff3b30'; ctx.lineWidth = 3.2; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]);
+    const tx = ex + d[0] * 24, ty = ey + d[1] * 24 + 6; ctx.font = '800 18px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(txt, tx, ty); ctx.fillStyle = '#fff'; ctx.fillText(txt, tx, ty); ctx.restore();
   }
   for (const p of G.pops) { const u = p.t / 70; ctx.save(); ctx.globalAlpha = 1 - u * u; ctx.textAlign = 'center'; ctx.font = `800 ${p.size}px system-ui,sans-serif`; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(p.text, p.x, p.y - u * 42); ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, p.y - u * 42); ctx.restore(); }
   drawWater(ctx, t, G.theme);
