@@ -447,6 +447,7 @@ const ArenaFight = (() => {
   // small readout (bottom centre) so a slow fight can be explained: draw = pictures per second of this phone, sim = battle steps per second (60 is full speed),
   // ping = last answer time of the server, wait = longest "Waiting for ..." in the last 10 s
   function updateDbg() {
+    const old = $('arFightDbg'); if (old) old.remove(); return;   // the draw / sim / ping / wait readout is switched off (delete this line to show it again)
     const f = F; if (!f || !f.live) return; let el = $('arFightDbg');
     if (!el) { el = document.createElement('div'); el.id = 'arFightDbg'; el.style.cssText = 'position:fixed;left:50%;bottom:2px;transform:translateX(-50%);z-index:44;font:700 11px monospace;color:#9ff;background:rgba(0,0,0,.55);padding:1px 8px;border-radius:6px;pointer-events:none;white-space:nowrap'; document.body.appendChild(el); f.dbgT = Date.now(); f.dbgS = f.steps; f.dbgF = f.frames; }
     const now = Date.now(), dt = (now - f.dbgT) / 1000; if (dt < 1) return;
