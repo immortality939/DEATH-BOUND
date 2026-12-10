@@ -371,6 +371,7 @@ const OnlineUI = (() => {
     const subs = new Set();
     const apply = j => {
       last = j; if (j.seq < since) since = 0; else since = j.seq;
+      try { if (window.tagPlayers) tagPlayers(j); } catch (e) { }   // level + league of every player, for the name tag in fights (render_server.js)
       if (j.chat && j.chat.length) { for (const m of j.chat) chatLog.push({ who: m.who, text: m.text }); while (chatLog.length > 80) chatLog.shift(); redrawChats(); }
       if (j.lg !== undefined) { const id = j.lg ? j.lg.id : null; if ((myLg && myLg.id) !== id) { leagueLog.length = 0; lsince = 0; if (!id && chatTab === 'league') chatTab = 'all'; redrawChats(); } myLg = j.lg || null; try { session.player.league = id; } catch (e) { } }
       if (j.lchat && j.lchat.length) { for (const m of j.lchat) leagueLog.push({ who: m.who, text: m.text }); while (leagueLog.length > 80) leagueLog.shift(); redrawChats(); }

@@ -51,6 +51,10 @@ function bossIdleXf(w) {
   const t = (G.frame || 0) + (w.idx || 0) * 37, b = Math.sin(t / 16), s = Math.sin(t / 27 + 1.1);
   return { sx: 1 - BOSS_IDLE_SQUEEZE * b, sy: 1 + BOSS_IDLE_BREATH * b, rot: BOSS_IDLE_SWAY * s };
 }
+window.PTAG = window.PTAG || {};   // player name -> { lv, lg } (names are unique per server). Filled from every server answer.
+window.tagPlayers = function (o, d) { d = d | 0; if (!o || typeof o !== 'object' || d > 6) return; if (Array.isArray(o)) { for (const x of o) tagPlayers(x, d + 1); return; }
+  if (typeof o.name === 'string' && typeof o.lv === 'number' && o.lgn !== undefined) PTAG[o.name] = { lv: o.lv | 0, lg: o.lgn || '' };
+  for (const k in o) { const v = o[k]; if (v && typeof v === 'object') tagPlayers(v, d + 1); } };
 function drawWorm(ctx, w, isActive, t) {
   const R = w.rob, sheet = getImg(R.sheet), FR = Assets.robots.frame, F = Assets.robots.feet, DF = Assets.robots.deathFrame;
   const sc = w.sc || 1, RSs = RS * sc;   // Adventure bosses are drawn bigger
@@ -102,13 +106,20 @@ function drawWorm(ctx, w, isActive, t) {
   else if (w.healT > 0) tint(w.healMyth ? '#b9ffb0' : w.healBlue ? '#cfeaff' : '#e8ffee', .55 * w.healT / 36);   // Divine Heal glow
   ctx.restore();
   if (w.state === 'drown') return;
-  // labels
-  const T = G.teams[w.team], y = w.y - 92 * sc, bw = 46 * Math.max(1, sc * .85);
-  ctx.save(); ctx.textAlign = 'center'; ctx.font = '700 12px system-ui,sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(w.name, w.x, y - 12); ctx.fillStyle = '#fff'; ctx.fillText(w.name, w.x, y - 12);
-  ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(w.x - bw / 2 - 1, y - 8, bw + 2, 8); ctx.fillStyle = T.color; ctx.fillRect(w.x - bw / 2, y - 7, bw * clamp(w.hp / (w.maxHp || 100), 0, 1), 6);
-  ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(w.x - bw / 2, y - 7, bw * clamp(w.hp / (w.maxHp || 100), 0, 1), 2);
-  ctx.font = '700 10px system-ui,sans-serif'; ctx.fillStyle = '#fff'; ctx.strokeText(w.hp, w.x, y + 6); ctx.fillText(w.hp, w.x, y + 6);
-  if (isActive && (G.phase === 'aim' || G.phase === 'retreat')) { const b = Math.sin(t / 8) * 4; ctx.fillStyle = T.color; ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(w.x, y - 24 + b); ctx.lineTo(w.x - 9, y - 40 + b); ctx.lineTo(w.x + 9, y - 40 + b); ctx.closePath(); ctx.stroke(); ctx.fill(); }
+  // labels (DDTank style): turn arrow, health bar with the LEVEL badge on its left, then the name and <league> under it
+  const T = G.teams[w.team], y = w.y - 92 * sc, bw = 46 * Math.max(1, sc * .85), tg = (window.PTAG && !w.minion && PTAG[w.name]) || null, lgt = tg && tg.lg ? '<' + tg.lg + '>' : '';
+  const hpf = clamp(w.hp / (w.maxHp || 100), 0, 1), nameY = y + (lgt ? 0 : 12), barB = nameY - 14, barT = barB - 8, bx0 = w.x - bw / 2;
+  ctx.save(); ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)';
+  ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(bx0 - 1, barT - 1, bw + 2, 10); ctx.fillStyle = T.color; ctx.fillRect(bx0, barT, bw * hpf, 8);
+  ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.fillRect(bx0, barT, bw * hpf, 3);
+  ctx.font = '700 12px system-ui,sans-serif'; ctx.strokeText(w.name, w.x, nameY); ctx.fillStyle = '#fff'; ctx.fillText(w.name, w.x, nameY);
+  if (lgt) { ctx.font = '700 10px system-ui,sans-serif'; ctx.strokeText(lgt, w.x, nameY + 12); ctx.fillStyle = '#ffd34a'; ctx.fillText(lgt, w.x, nameY + 12); }
+  if (tg && tg.lv > 0) {   // level number beside the health bar, on its left
+    const lx = bx0 - 11, ly = barT + 4; ctx.beginPath(); ctx.arc(lx, ly, 10, 0, 6.2832); ctx.fillStyle = 'rgba(10,25,10,.85)'; ctx.fill(); ctx.strokeStyle = '#9dff4a'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.font = '800 ' + (tg.lv > 99 ? 9 : 12) + 'px system-ui,sans-serif'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#b9ff6a'; ctx.fillText(tg.lv, lx, ly + 1); ctx.textBaseline = 'alphabetic';
+  }
+  ctx.font = '700 9px system-ui,sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.textAlign = 'left'; ctx.strokeText(w.hp, bx0 + bw + 4, barT + 8); ctx.fillStyle = '#fff'; ctx.fillText(w.hp, bx0 + bw + 4, barT + 8); ctx.textAlign = 'center';
+  if (isActive && (G.phase === 'aim' || G.phase === 'retreat')) { const b = Math.sin(t / 8) * 4; ctx.fillStyle = T.color; ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(w.x, barT - 6 + b); ctx.lineTo(w.x - 9, barT - 22 + b); ctx.lineTo(w.x + 9, barT - 22 + b); ctx.closePath(); ctx.stroke(); ctx.fill(); }
   ctx.restore();
 }
 
@@ -385,15 +396,20 @@ function renderGame(ctx, W, H) {
     const rx = mx + d[0] * 110, ry = my + d[1] * 110; ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.globalAlpha = .9; ctx.beginPath(); ctx.arc(rx, ry, 9, 0, 6.283); ctx.moveTo(rx - 14, ry); ctx.lineTo(rx - 5, ry); ctx.moveTo(rx + 5, ry); ctx.lineTo(rx + 14, ry); ctx.moveTo(rx, ry - 14); ctx.lineTo(rx, ry - 5); ctx.moveTo(rx, ry + 5); ctx.lineTo(rx, ry + 14); ctx.stroke(); ctx.restore();
     if (G.charging) { const n = 14; for (let i = 1; i <= n; i++) { const u = i / n; if (u > G.charge / POW_MAX) break; const dd = 26 + u * 90; ctx.fillStyle = `hsl(${120 - u * 120},95%,58%)`; ctx.beginPath(); ctx.arc(mx + d[0] * dd, my + d[1] * dd, 2.5 + u * 3.2, 0, 6.283); ctx.fill(); } }
   }
-  // aim arrow: always points along the current aim angle, with the degrees at its tip
+  // angle dome (DDTank style): a round dome around the robot with a red dotted line along the aim angle. The line stops exactly on the dome (no overdraw); the degrees sit just outside it.
   if (w && G.mode === 'play' && G.phase === 'aim' && w.state === 'ground' && w.frozen <= 0 && !curTeam().cpu) {
-    const [mx, my] = muzzleWorld(w, curWeapon()), d = aimDir(w), deg = Math.round(w.aim), L = 95, ex = mx + d[0] * L, ey = my + d[1] * L, ang = Math.atan2(d[1], d[0]), txt = (deg > 0 ? '+' : '') + deg + '°';
-    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    if (G.angT > 0) { ctx.globalAlpha = Math.min(1, G.angT / 20) * .6; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(w.x, my); ctx.lineTo(w.x + w.face * 120, my); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
-    ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(mx + d[0] * 26, my + d[1] * 26); ctx.lineTo(ex, ey); ctx.stroke();
-    const head = (c, s) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(ex + Math.cos(ang) * (14 + s), ey + Math.sin(ang) * (14 + s)); ctx.lineTo(ex + Math.cos(ang + 2.5) * (14 + s), ey + Math.sin(ang + 2.5) * (14 + s)); ctx.lineTo(ex + Math.cos(ang - 2.5) * (14 + s), ey + Math.sin(ang - 2.5) * (14 + s)); ctx.closePath(); ctx.fill(); };
-    head('rgba(0,0,0,.65)', 3); ctx.strokeStyle = '#ffe08a'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(mx + d[0] * 26, my + d[1] * 26); ctx.lineTo(ex, ey); ctx.stroke(); head('#ffe08a', 0);
-    const tx = ex + d[0] * 34, ty = ey + d[1] * 26 + 6; ctx.font = '800 20px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(txt, tx, ty); ctx.fillStyle = '#fff'; ctx.fillText(txt, tx, ty); ctx.restore();
+    const [bx, by] = bodyCenter(w), d = aimDir(w), deg = Math.round(w.aim), R = 92 * Math.max(1, Math.min(1.8, w.sc || 1)), fc = w.face, txt = (deg > 0 ? '+' : '') + deg + '°';
+    const th = a => Math.atan2(-Math.sin(a * D2R), fc * Math.cos(a * D2R));   // aim angle (degrees, 0 = straight ahead, + = up) -> canvas angle
+    const a0 = th(-88), a1 = th(88), ccw = fc > 0;   // the forward half of the circle, from straight down to straight up
+    ctx.save(); ctx.lineCap = 'round';
+    ctx.globalAlpha = .9; ctx.fillStyle = 'rgba(120,190,255,.10)'; ctx.beginPath(); ctx.moveTo(bx, by); ctx.arc(bx, by, R, a0, a1, ccw); ctx.closePath(); ctx.fill();   // glassy half-dome
+    ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(bx, by, R, 0, 6.2832); ctx.stroke();                                           // the whole circle, faint
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(bx, by, R, a0, a1, ccw); ctx.stroke();                                          // the dome edge
+    for (let a = -60; a <= 60; a += 30) { const c = Math.cos(th(a)), s = Math.sin(th(a)), l = a === 0 ? 9 : 6; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx + c * (R - l), by + s * (R - l)); ctx.lineTo(bx + c * R, by + s * R); ctx.stroke(); }
+    ctx.setLineDash([3, 7]); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(bx + d[0] * 16, by + d[1] * 16); ctx.lineTo(bx + d[0] * R, by + d[1] * R); ctx.stroke();   // red dotted aim line (dark shadow first)
+    ctx.strokeStyle = '#ff3b30'; ctx.lineWidth = 3.2; ctx.beginPath(); ctx.moveTo(bx + d[0] * 16, by + d[1] * 16); ctx.lineTo(bx + d[0] * R, by + d[1] * R); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#ff3b30'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(bx + d[0] * R, by + d[1] * R, 3.6, 0, 6.2832); ctx.fill(); ctx.stroke();   // end dot sits ON the dome edge
+    const tx = bx + d[0] * (R + 24), ty = by + d[1] * (R + 24) + 6; ctx.font = '800 18px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(txt, tx, ty); ctx.fillStyle = '#fff'; ctx.fillText(txt, tx, ty); ctx.restore();
   }
   for (const p of G.pops) { const u = p.t / 70; ctx.save(); ctx.globalAlpha = 1 - u * u; ctx.textAlign = 'center'; ctx.font = `800 ${p.size}px system-ui,sans-serif`; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(p.text, p.x, p.y - u * 42); ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, p.y - u * 42); ctx.restore(); }
   drawWater(ctx, t, G.theme);
