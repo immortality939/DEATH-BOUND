@@ -273,12 +273,18 @@ requestAnimationFrame(loop);
   const canLook = () => G.mode === 'play' && !UI.paused && !!G.activeWorm;   // swipe to look around ANY time, even on the CPU's turn
   const tele = () => humanAim() && curWeapon().type === 'teleport';
   let drag = null;
+  const pts = new Map(); let pinch = null;   // two fingers on the screen = pinch zoom (same zoom limits as the + / - buttons)
+  const pdist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
   cv.addEventListener('pointerdown', e => {
     if (!canLook()) return; Snd.init();
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { cv.setPointerCapture(e.pointerId); } catch (_) { }
+    if (pts.size >= 2) { drag = null; G.teleHover = null; pinch = { d0: pdist(), m0: G.cam.mul }; return; }
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false };
     try { cv.setPointerCapture(e.pointerId); } catch (_) { }
   });
   cv.addEventListener('pointermove', e => {
+    if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch) { if (pts.size >= 2) G.cam.mul = clamp(pinch.m0 * pdist() / pinch.d0, .6, 2.2); return; }
     if (drag && drag.id === e.pointerId) {
       let dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 8) { drag.moved = true; dx = e.clientX - drag.sx; dy = e.clientY - drag.sy; }
@@ -291,10 +297,11 @@ requestAnimationFrame(loop);
     if (!tele()) { G.teleHover = null; return; } const [x, y] = toWorld(e); G.teleHover = { x, y, spot: findTeleSpot(x, y) };
   });
   const end = e => {
+    pts.delete(e.pointerId); if (pinch) { if (pts.size < 2) pinch = null; drag = null; return; }   // after a pinch no finger pans or teleports by accident
     if (!drag || drag.id !== e.pointerId) return; const d = drag; drag = null;
     if (!d.moved && tele()) { const [x, y] = toWorld(e); G.teleHover = { x, y, spot: findTeleSpot(x, y) }; doTeleport(x, y); }   // a tap (not a swipe) teleports
   };
-  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', () => { drag = null; });
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; drag = null; });
   $('bCenter').onclick = () => { G.cam.free = false; };
 })();
 
