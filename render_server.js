@@ -15,6 +15,7 @@ function drawBackground(ctx, W, H, theme, camX, camY, z) {
     const k = Math.max(W / sky.width, H / sky.height), vw = W / k, vh = H / k, tx = Math.max(0, Math.min(1, camX / WORLD_W));
     ctx.drawImage(sky, (sky.width - vw) * tx, (sky.height - vh) / 2, vw, vh, 0, 0, W, H);
   } else if (sky) ctx.drawImage(sky, 0, 0, W, H); else { ctx.fillStyle = '#4a90d9'; ctx.fillRect(0, 0, W, H); }
+  if (bg.cover && sky) return;
   const pf = [.06, .12, .22], names = ['far', 'mid', 'near'], fills = BG_FILL[theme];
   for (let i = 0; i < 3; i++) {
     if (!bg[names[i]]) continue;
