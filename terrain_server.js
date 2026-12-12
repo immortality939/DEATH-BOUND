@@ -30,7 +30,7 @@ class Terrain {
     if (im && im.complete && im.naturalWidth && typeof MAP_RUNS !== 'undefined' && MAP_RUNS[map.id]) this.fromImage(im, map.id); else { this.generate(); this.paint(); }
   }
   fromImage(im, id) {   // picture = what you see; MAP_RUNS = what is solid (same shape, exact)
-    const W = this.W, H = this.H, c = this.ctx, m = this.mask, fl = FLAT_ARENAS[id]; let cols = MAP_RUNS[id]; c.clearRect(0, 0, W, H); c.drawImage(im, 0, 0, W, H);
+    const W = this.W, H = this.H, c = this.ctx, m = this.mask, fl = null; let cols = MAP_RUNS[id]; c.clearRect(0, 0, W, H); c.drawImage(im, 0, 0, W, H);
     if (fl) {   // flat boss ground: new solid runs, and the picture is cut to them (hill / caves / slopes of the picture disappear)
       cols = MAP_RUNS[id] = Array.from({ length: W }, (_, x) => { const r = cols[x] || [], o = []; if (fl.keep) for (let k = 0; k < r.length; k += 2) if (r[k + 1] <= fl.keep) o.push(r[k], r[k + 1]); o.push(fl.y, H); return o; });
       if (!fl.baked) { c.save(); c.globalCompositeOperation = 'destination-in'; this.runPath(cols); c.fill(); c.restore(); }   // baked = the PNG already has the flat ground
@@ -184,5 +184,5 @@ class Terrain {
   }
   carveLine(x1, y1, x2, y2, r) { const L = dist(x1, y1, x2, y2), n = Math.max(1, Math.ceil(L / Math.max(2, r * .8))); for (let i = 0; i <= n; i++) this.carve(lerp(x1, x2, i / n), lerp(y1, y2, i / n), r, false); }
   // y of first solid pixel at/below y0 in column x (or -1)
-  surfaceBelow(x, y0) { for (let y = Math.max(0, y0 | 0); y < this.H; y++) if (this.solid(x, y)) return y; return -1; }
+  surfaceBelow(x, y0) { if (y0 < 1 && this.map && typeof MAP_TOP !== 'undefined') { const tp = MAP_TOP[this.map.id]; if (tp) y0 = Math.max(0, tp[Math.max(0, Math.min(this.W - 1, x | 0))] - 3); } for (let y = Math.max(0, y0 | 0); y < this.H; y++) if (this.solid(x, y)) return y; return -1; }
 }

@@ -95,15 +95,13 @@ const GM_T_STOMP = [[0, 0], [12, 16], [26, 17], [44, 18], [58, 18], [66, 19], [9
   const qtop = x => 790 + 34 * Math.sin(x / 310) + 20 * Math.sin(x / 97 + 1) + (x < 300 ? Math.pow((300 - x) / 300, 1.7) * 150 : x > 3100 ? Math.pow((x - 3100) / 300, 1.7) * 150 : 0);
   const pbot = (x, p) => { const u = (x - p[0]) / (p[1] - p[0]); return p[2] + 14 + (p[3] - 14) * Math.sqrt(Math.max(0, 1 - (2 * u - 1) * (2 * u - 1))); };
   const runs = (top, plats) => Array.from({ length: GM_W }, (_, x) => { const r = []; for (const p of plats) if (x >= p[0] && x < p[1]) r.push(Math.floor(p[2]), Math.round(pbot(x + .5, p))); r.push(Math.round(top(x + .5)), WORLD_H); return r; });
-  MAP_RUNS['adv_quarry'] = runs(qtop, GM_QUARRY_PLAT);
-  MAP_RUNS['adv_quarry_arena'] = runs(gtop, GM_ARENA_PLAT);
   const ANCH = Array.from({ length: 9 }, () => ({ n: [238, 300], f: [238, 300] }));
   ADV_MAPS.push({
-    id: 'quarry', name: 'Molten Quarry', thumb: 'assets/adventure/thumb_golem.png',
+    id: 'quarry', name: 'Molten Quarry', thumb: 'assets/adventure/thumb_golem_quarry.png',
     desc: 'A huge, wide basalt quarry split by lava cracks and floating rock. Cross it and face the Magma Golem: he throws lava boulders, smashes the ground and stomps shockwaves across the floor.',
     maps: {
-      main:  { id: 'adv_quarry', name: 'Molten Quarry', bg: 'b3_golem', img: 'adventure/golem_quarry.png', w: GM_W },
-      arena: { id: 'adv_quarry_arena', name: 'Golem Forge', bg: 'b3_golem', img: 'adventure/arena_golem.png', w: GM_W },
+      main:  { id: 'adv_quarry', name: 'Molten Quarry', bg: 'night', img: 'adventure/golem_quarry.png', w: GM_W },
+      arena: { id: 'adv_quarry_arena', name: 'Golem Forge', bg: 'night', img: 'adventure/arena_golem.png', w: GM_W },
     },
     stages: [   // continues the climb of the Void Rift (hp 228-258, attack +46-58%)
       { name: 'Slag Gate',       map: 'main', n: 3, hp: 268, diff: 2, robot: 5, pow: 62, px: [600, 720, 840], ex: [2640, 2740, 2840] },
@@ -126,14 +124,13 @@ const GM_T_STOMP = [[0, 0], [12, 16], [26, 17], [44, 18], [58, 18], [66, 19], [9
   BOSS_GLOW.golem = '#ff8a2a';
   B3_BY_KIND.golem = { kind: 'golem', key: 'golem', name: 'Magma Golem', wide: 1 };
   const bgs = typeof GAME_DATA !== 'undefined' ? GAME_DATA['bg.json'] : null;
-  if (bgs) bgs.b3_golem = { sky: 'bg/b3_golem_sky.webp', far: 'bg/b3_golem_far.webp', mid: 'bg/b3_golem_mid.webp', near: 'bg/b3_golem_near.webp' };
   BG_FILL.b3_golem = [[96, 34, 40], [58, 24, 30], [28, 14, 18]];
   const _dwt = drawWater; drawWater = (ctx, t, th) => _dwt(ctx, t, th === 'b3_golem' ? 'sunset' : th);
 
   // ---------- the map width: this map is wider than the others ----------
   const _ng = newGame;
   newGame = function (setup) {
-    WORLD_W = (setup && setup.map && setup.map.w) || 2800;   // every other map is 2800 wide
+    { const dm = setup && setup.map && typeof MAP_DIM !== 'undefined' && MAP_DIM[setup.map.id]; WORLD_W = dm ? dm[0] : (setup && setup.map && setup.map.w) || 2800; WORLD_H = dm ? dm[1] : 1000; }   // every Adventure map has its own size (MAP_DIM in adventure_server.js), everything else is 2800 x 1000
     const r = _ng.apply(this, arguments); G.gmWaves = []; return r;
   };
 

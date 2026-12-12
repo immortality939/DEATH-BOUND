@@ -544,7 +544,7 @@ const OnlineUI = (() => {
     async function start(cv, robots) {
       const my = ++token, ctx = cv.getContext('2d');
       const pick = robots.map((r, i) => i).sort(() => Math.random() - .5).slice(0, 6);
-      const [wwI, sky, far, ...rbI] = await Promise.all([load('assets/adventure/boss_werewolf_act.webp'), load('assets/bg/b3_prism_sky.webp'), load('assets/bg/b3_prism_far.webp'), ...pick.map(i => load('assets/' + robots[i].sheet))]);
+      const [wwI, sky, far, ...rbI] = await Promise.all([load('assets/adventure/boss_werewolf_act.webp'), load('assets/adventure/thumb_arena_werewolf.png'), Promise.resolve(null), ...pick.map(i => load('assets/' + robots[i].sheet))]);
       if (my !== token || !cv.isConnected) return;
       const feet = rbI.map(im => im ? feetOf(im, RB.CELL) : 160);
       let W = 0, H = 0, dpr = 1, u = 1, groundY = 0;

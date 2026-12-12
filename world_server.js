@@ -777,11 +777,12 @@ function bossMinionsCheck() {
 function clearPath(T, X0 = 0, X1 = T.W - 1, HEAD = 120) {   // whole map width (it used to stop at 300 / 2250: hills, pits and a cliff stayed in the corners, so small bots could not walk to a player standing there)
   const W = T.W, H = T.H, m = T.mask, c = T.ctx, surf = new Int16Array(W), base = new Float32Array(W);
   for (let x = 0; x < W; x++) { let y = 0, s = H; while (y < H - 70) { if (m[y * W + x]) { let k = 0; while (k < 70 && m[(y + k) * W + x]) k++; if (k >= 70) { s = y; break; } y += k; } else y++; } surf[x] = s; }   // top of the first thick (>=70px) ground in each column
+  { const tp = T.map && typeof MAP_TOP !== 'undefined' ? MAP_TOP[T.map.id] : null; if (tp) for (let x = 0; x < W; x++) surf[x] = tp[x]; }   // the real ground line of the picture (floating islands are never taken for ground)
   const gv = []; for (let x = X0; x <= X1; x += 10) if (surf[x] < H) gv.push(surf[x]); gv.sort((a, b) => a - b); const gl = gv.length ? gv[gv.length >> 1] : H - 200;
   for (let x = X0; x <= X1; x++) { const v = []; for (let q = Math.max(X0, x - 350); q <= Math.min(X1, x + 350); q += 10) if (surf[q] < H) v.push(surf[q]); if (!v.length) v.push(gl); v.sort((a, b) => a - b); base[x] = v[Math.floor(.75 * (v.length - 1))]; }   // columns with no ground at all (chasm) do not pull the floor down to the bottom of the map
   for (let x = X0 + 1; x <= X1; x++) base[x] = clamp(base[x], base[x - 1] - 3, base[x - 1] + 3);
   for (let x = X1 - 1; x >= X0; x--) base[x] = clamp(base[x], base[x + 1] - 3, base[x + 1] + 3);
-  const FA = T.map && typeof FLAT_ARENAS !== 'undefined' ? FLAT_ARENAS[T.map.id] : null; if (FA) { base.fill(FA.y); HEAD = 40; }   // flat-arena boss stages: the floor is exactly one height from the far left to the far right
+  const FA = T.map && typeof FLAT_ARENAS !== 'undefined' ? FLAT_ARENAS[T.map.id] : null; if (FA) { HEAD = 40; for (let x = X0; x <= X1; x++) base[x] = surf[x] < H ? surf[x] : base[Math.max(X0, x - 1)]; }   // flat-arena boss stages: the floor is exactly one height from the far left to the far right
   for (let x = X0; x <= X1; x++) {
     const s = surf[x], b = Math.round(base[x]);
     const top = Math.min(s, b - HEAD); if (top < b) { let any = false; for (let y = Math.max(0, top); y < b; y++) { const i = y * W + x; if (m[i]) { m[i] = 0; any = true; } } if (any) c.clearRect(x, Math.max(0, top), 1, b - Math.max(0, top)); }   // hill / pillar / ceiling above the walkway

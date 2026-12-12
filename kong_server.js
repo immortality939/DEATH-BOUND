@@ -79,9 +79,8 @@ const KK_T_ROAR = [[0, KK.JUMP + 5], [4, KK.JUMP + 6], [10, KK.JUMP + 6], [18, K
   const pbot = (x, p) => { const u = (x - p[0]) / (p[1] - p[0]); return p[2] + 14 + (p[3] - 14) * Math.sqrt(Math.max(0, 1 - (2 * u - 1) * (2 * u - 1))); };
   const E = ADV_MAPS.find(m => m.id === 'ember'), F = E && E.stages.find(s => s.boss);
   if (E && F) {
-    const mp = { id: 'adv_ember_kong', name: 'Skull Island Ruins', bg: 'b3_kong', img: 'adventure/arena_kong.png' };
+    const mp = { id: 'adv_ember_kong', name: 'Skull Island Ruins', bg: 'day', img: 'adventure/arena_kong.png' };
     E.maps.arena3k = mp;
-    MAP_RUNS[mp.id] = Array.from({ length: WORLD_W }, (_, x) => { const r = []; for (const p of PLAT) if (x >= p[0] && x < p[1]) r.push(p[2], Math.round(pbot(x + .5, p))); r.push(Math.round(gtop(x + .5)), WORLD_H); return r; });
     E.boss3 = { name: 'Skull Island Ruins', map: 'arena3k', boss: true, boss2: true, boss3: true, replaces2: true, b3: 'kong', noMinions: true, spec: 'burn', act: KK_ACT, n: 1,
       hp: Math.round(F.hp * KK_HP), sc: KK_SC, diff: 2, def: (F.def || 0) + KK_DEF, pow: (F.pow || 0) + KK_POW, px: F.px, ex: [2350],
       bossName: 'King Kong', bossId: 'boss_kingkong', sheet: 'adventure/boss_kingkong_hold.webp', death: 'adventure/boss_kingkong_death.webp', anchors: Array.from({ length: 9 }, () => ({ n: [238, 300], f: [238, 300] })) };
@@ -90,7 +89,6 @@ const KK_T_ROAR = [[0, KK.JUMP + 5], [4, KK.JUMP + 6], [10, KK.JUMP + 6], [18, K
   B3_BY_KIND.kong = { kind: 'kong', key: 'kingkong', name: 'King Kong', wide: 1 };
   // background theme of the new arena
   const bgs = typeof GAME_DATA !== 'undefined' ? GAME_DATA['bg.json'] : null;
-  if (bgs) bgs.b3_kong = { sky: 'bg/b3_kong_sky.webp', far: 'bg/b3_kong_far.webp', mid: 'bg/b3_kong_mid.webp', near: 'bg/b3_kong_near.webp' };
   BG_FILL.b3_kong = [[58, 40, 78], [26, 52, 58], [12, 26, 28]];
   const _dwt = drawWater; drawWater = (ctx, t, th) => _dwt(ctx, t, th === 'b3_kong' ? 'sunset' : th);
 

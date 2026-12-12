@@ -9,7 +9,15 @@ const BG_FILL = { day: [[84, 112, 144], [66, 98, 119], [42, 77, 70]], sunset: [[
 const tintCv = document.createElement('canvas'); tintCv.width = tintCv.height = 192; const tintCtx = tintCv.getContext('2d');
 let VIEW = { z: 1, cx: 0, cy: 0, W: 0, H: 0 };
 
+function advBgImg(img) {   // the loaded background picture of an Adventure map (loads it in the background if it is not there yet)
+  const p = advBgPath(img), im = getImg(p);
+  if (!im) { if (!Assets.img[p]) loadImage(p).catch(() => { }); return null; }
+  return im.complete && im.naturalWidth > 1 ? im : null;
+}
 function drawBackground(ctx, W, H, theme, camX, camY, z) {
+  { const am = typeof G !== 'undefined' && G.adv && G.map && G.map.img ? advBgImg(G.map.img) : null;   // ADVENTURE: ONE background picture per map (assets/adventure/thumb_<map>.png), cover-fitted and slid a little with the camera
+    if (am) { const k = Math.max(W / am.width, H / am.height), vw = W / k, vh = H / k, tx = Math.max(0, Math.min(1, camX / WORLD_W)), ty = Math.max(0, Math.min(1, camY / WORLD_H));
+      ctx.drawImage(am, (am.width - vw) * tx, (am.height - vh) * (vh < am.height ? .5 : ty), vw, vh, 0, 0, W, H); return; } }
   const bg = Assets.bg[theme], sky = getImg(bg.sky);
   if (sky && bg.cover && sky.width > 1) {   // ARENA maps: one full scenery picture, cover-fitted (no stretching) and slid a little with the camera
     const k = Math.max(W / sky.width, H / sky.height), vw = W / k, vh = H / k, tx = Math.max(0, Math.min(1, camX / WORLD_W));
