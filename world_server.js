@@ -174,7 +174,7 @@ function jumpWorm(w, back) { if (w.state !== 'ground' || w.frozen > 0) return; w
 function rescueWorm(w) {
   w.stuckT = 0; w.airT = 0;
   for (let k = 0; k <= 420; k += 12) for (const dx of [0, 24, -24, 48, -48, 80, -80, 120, -120, 180, -180]) {
-    const s = findTeleSpot(w.x + dx, Math.max(-250, w.y - k), w.sc || 1, 1400);
+    const s = findTeleSpot(w.x + dx, Math.max(-250, w.y - k), w.sc || 1, 1400, true);
     /* a robot far above the map starts the search at the top edge and drops to the ground below */
     if (s) { addFx('teleport', w.x, w.y - 30, 1); w.x = s[0]; w.y = s[1]; w.vx = w.vy = 0; w.state = 'ground'; w.knocked = false; w.bounces = 0; addFx('teleport', w.x, w.y - 30, 1); return true; }
   }
@@ -348,8 +348,8 @@ function placeItem(w, wd) {
 }
 
 // ---------------- teleport ----------------
-function findTeleSpot(wx, wy, sc = 1, maxDrop = 800) {
-  if (wx < 40 || wx > WORLD_W - 40 || wy < -300 || wy > WATER_Y) return null; let x = Math.round(wx), y = Math.round(wy), n = 0;
+function findTeleSpot(wx, wy, sc = 1, maxDrop = 800, ext = false) {   // ext = the rescue of a stuck worm may use the side extension of an Adventure arena too
+  if ((ext ? wx < edgeLo(40) + 10 || wx > edgeHi(40) - 10 : wx < 40 || wx > WORLD_W - 40) || wy < -300 || wy > WATER_Y) return null; let x = Math.round(wx), y = Math.round(wy), n = 0;
   while (blocked(x, y, sc) && n < 150) { y--; n++; } if (blocked(x, y, sc)) return null;
   let d = 0; while (!onGround(x, y, sc) && d < maxDrop) { y++; d++; if (y > WATER_Y - 12) return null; }
   if (!onGround(x, y, sc) || y > WATER_Y - 16) return null; return [x, y];
