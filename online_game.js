@@ -504,12 +504,66 @@ const OnlineUI = (() => {
   // ---------- 1. guest login ----------
   function welcome(err) {
     const inp = h('input', { class: 'in', placeholder: 'RW-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX', maxlength: '40', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
+    const un = h('input', { class: 'in nm', placeholder: 'Username', maxlength: '16', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false' });
+    const pw = h('input', { class: 'in nm', type: 'password', placeholder: 'Password', maxlength: '64', autocomplete: 'current-password' });
+    pw.addEventListener('keydown', ev => { if (ev.key === 'Enter') loginUser(un.value, pw.value); });
     const er = h('div', { class: 'err' }, err || '');
     set(h('div', { class: 'center' },
-      h('div', { class: 'box' }, h('h2', null, 'Play online'), h('p', null, 'No sign-up. You get a guest account and a long recovery code.'), h('p', { class: 'sub' }, 'Online v2'),
-        h('div', { class: 'row' }, btn('Play as guest', createGuest), btn('Back', leave, 'alt'))),
-      h('div', { class: 'box' }, h('h2', { style: 'font-size:19px' }, 'I already have a code'), inp, er,
+      h('div', { class: 'box' }, h('h2', null, 'Play online'), h('p', null, 'Log in with your username and password, or create an account. You can also play as a guest.'), h('p', { class: 'sub' }, 'Online v2'),
+        un, pw, er,
+        h('div', { class: 'row' }, btn('Log in', () => loginUser(un.value, pw.value)), btn('Create account', () => registerScreen())),
+        h('div', { class: 'row' }, btn('Play as guest', createGuest, 'alt'), btn('Back', leave, 'alt'))),
+      h('div', { class: 'box' }, h('h2', { style: 'font-size:19px' }, 'I already have a code'), inp,
         h('div', { class: 'row' }, btn('Log in with code', () => login(inp.value), 'alt')))));
+  }
+  async function loginUser(u, p) {
+    u = String(u || '').trim(); if (!u || !p) return welcome('Type your username and password.');
+    busy('Logging in...');
+    try { const j = await api('/api/login/user', { username: u, password: p }); session = { token: j.token, player: j.player }; store.set('otoken', j.token); store.set('ocode', ''); serverList(); }
+    catch (e) { welcome(e.message); }
+  }
+  function registerScreen(err) {
+    const un = h('input', { class: 'in nm', placeholder: 'Username (3-16 letters, numbers, _)', maxlength: '16', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false' });
+    const p1 = h('input', { class: 'in nm', type: 'password', placeholder: 'Password (min 6 characters)', maxlength: '64', autocomplete: 'new-password' });
+    const p2 = h('input', { class: 'in nm', type: 'password', placeholder: 'Repeat password', maxlength: '64', autocomplete: 'new-password' });
+    const er = h('div', { class: 'err' }, err || '');
+    const go = async () => {
+      if (p1.value !== p2.value) { er.textContent = 'The two passwords are not the same.'; return; }
+      const keep = un.value.trim(); busy('Creating your account... (the first time the server may need up to a minute to wake up)');
+      try { const j = await api('/api/register', { username: keep, password: p1.value }); session = { token: j.token, player: j.player }; store.set('otoken', j.token); store.set('ocode', ''); serverList(); }
+      catch (e) { registerScreen(e.message); }
+    };
+    set(h('div', { class: 'center' }, h('div', { class: 'box' }, h('h2', null, 'Create account'),
+      h('p', null, 'Pick a username and a password. There is no e-mail, so write your password down: it cannot be reset.'),
+      un, p1, p2, er, h('div', { class: 'row' }, btn('Create account', go), btn('Back', () => welcome(), 'alt')))));
+  }
+  async function accountScreen() {
+    const back = view; const close = () => (back === 'town' ? town : serverList)();
+    let uname = null; try { uname = (await api('/api/me', {}, session.token)).username || null; } catch (e) { if (e.status === 401) return expired(); }
+    const er = h('div', { class: 'err' }, ''), ok = h('div', { class: 'sub' }, '');
+    const mk = (ph, ac) => h('input', { class: 'in nm', type: 'password', placeholder: ph, maxlength: '64', autocomplete: ac });
+    const showCodeBtn = btn('Show my recovery code', () => showCode(store.get('ocode', '') || 'Not saved on this phone - use your written copy', false), 'alt');
+    if (uname) {
+      const o = mk('Current password', 'current-password'), n1 = mk('New password (min 6)', 'new-password'), n2 = mk('Repeat new password', 'new-password');
+      const go = async () => {
+        er.textContent = ok.textContent = ''; if (n1.value !== n2.value) { er.textContent = 'The two new passwords are not the same.'; return; }
+        try { await api('/api/account/password', { old: o.value, password: n1.value }, session.token); o.value = n1.value = n2.value = ''; ok.textContent = 'Password changed.'; }
+        catch (e) { if (e.status === 401 && /log in again/i.test(e.message)) return expired(); er.textContent = e.message; }
+      };
+      set(h('div', { class: 'center' }, h('div', { class: 'box' }, h('h2', null, 'My account'), h('p', null, 'Username: ', h('b', null, uname)),
+        h('p', null, 'Change password'), o, n1, n2, er, ok, h('div', { class: 'row' }, btn('Change password', go), btn('Close', close, 'alt')))));
+    } else {
+      const un = h('input', { class: 'in nm', placeholder: 'Username (3-16 letters, numbers, _)', maxlength: '16', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false' });
+      const p1 = mk('Password (min 6 characters)', 'new-password'), p2 = mk('Repeat password', 'new-password');
+      const go = async () => {
+        er.textContent = ''; if (p1.value !== p2.value) { er.textContent = 'The two passwords are not the same.'; return; }
+        try { await api('/api/account/link', { username: un.value.trim(), password: p1.value }, session.token); store.set('ocode', ''); toastMsg('Saved. You can now log in with your username.'); accountScreen(); }
+        catch (e) { if (e.status === 401 && /log in again/i.test(e.message)) return expired(); er.textContent = e.message; }
+      };
+      set(h('div', { class: 'center' }, h('div', { class: 'box' }, h('h2', null, 'My account (guest)'),
+        h('p', null, 'Add a username and password to this account, so you can log in without the long code. Your progress stays.'),
+        un, p1, p2, er, h('div', { class: 'row' }, btn('Save username', go), btn('Close', close, 'alt')), h('div', { class: 'row' }, showCodeBtn))));
+    }
   }
   async function createGuest() {
     busy('Creating your guest account... (the first time the server may need up to a minute to wake up)');
@@ -653,7 +707,7 @@ const OnlineUI = (() => {
     const cv = h('canvas');
     set(h('div', { class: 'svscene' }, cv, h('div', { class: 'svui' }, h('h2', { style: 'margin:0' }, 'Choose a server'), h('p', { class: 'sub' }, 'Each server has its own players. A new server means a new character.  (v2)'),
       h('div', { class: 'servers' }, cells), h('div', { class: 'err' }, err || ''),
-      h('div', { class: 'row' }, btn('My code', () => showCode(store.get('ocode', 'Not saved on this phone - use your written copy'), false), 'alt'), btn('Back', leave, 'alt')))));
+      h('div', { class: 'row' }, btn('Account', accountScreen, 'alt'), btn('Back', leave, 'alt')))));
     try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => { }); } catch (e) { }
     ChaseScene.start(cv, robots());
   }
@@ -742,7 +796,7 @@ const OnlineUI = (() => {
     const top = h('div', { class: 'top' },
       h('div', { class: 'me' }, robotImg(r), h('div', null, h('b', null, p.name), h('small', null, 'Server ' + (p.server || curServer) + '  |  ' + r.name + '  |  Power ' + (p.power || 0)))),
       h('div', { class: 'sp' }),
-      btn('My code', () => showCode(store.get('ocode', 'Not saved on this phone - use your written copy'), false), 'alt sm'),
+      btn('Account', accountScreen, 'alt sm'),
       btn('Servers', serverList, 'alt sm'),
       btn('Exit', leave, 'alt sm'));
     const bar = h('div', { class: 'ibar' }, ICONS.map(ic => h('button', { 'aria-label': ic.name, onclick: () => { beep(); iconPop(ic); } }, h('img', { src: 'assets/online/i_' + ic.id + '.webp', alt: ic.name }))));
@@ -1258,7 +1312,7 @@ const OnlineUI = (() => {
   function settingsCtx() {
     const c = auctionCtx(), p = session && session.player, r = p ? robotOf(p.robot) : null;
     c.prefs = { get: prefs, set: (k, v) => { const o = prefs(); o[k] = v; store.set('oprefs', o); applyPrefs(true); } };
-    c.inTown = view === 'town'; c.actions = { code: () => showCode(store.get('ocode', 'Not saved on this phone - use your written copy'), false), servers: serverList, exit: leave };
+    c.inTown = view === 'town'; c.actions = { code: accountScreen, servers: serverList, exit: leave };
     c.me = p ? { name: p.name, server: p.server || curServer, img: r ? 'assets/robots/front/' + r.id + '.webp' : '', line: (r ? r.name + '  |  ' : '') + 'Power ' + (p.power || 0) } : null;
     return c;
   }
@@ -1334,7 +1388,7 @@ const OnlineUI = (() => {
     if (b.id === 'gate' || b.id === 'armory' || b.id === 'shop') { try { return launch(b.id); } catch (e) { fromTown = false; root.hidden = false; toastMsg('Could not open ' + b.name + '.'); return; } }
     pop(b.name, b.text);
   }
-  function expired() { Live.stop(); deactivateChar(); session = null; store.set('otoken', ''); welcome('Your session ended. Log in with your code.'); }
+  function expired() { Live.stop(); deactivateChar(); session = null; store.set('otoken', ''); welcome('Your session ended. Please log in again.'); }
   function close() { applyPrefs(false); root.hidden = true; view = null; Live.stop(); deactivateChar(); restoreOfflineChar(); }
   function leave() { close(); try { if (window.parent && window.parent !== window) window.parent.postMessage({ deathboundOnline: 'close' }, '*'); } catch (e) { } }   // this code runs inside its own frame (opened by online_v2.js): tell the app to remove the frame and show its menu again
 
