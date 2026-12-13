@@ -3,7 +3,7 @@
 // until the next turn, where it is full again. JUMP / FLIP also use a part of the bar.
 // Only human players use stamina (bots / CPU are untouched). Set STAM_GATE = false to show the bar without blocking moves.
 (function () {
-  const STAM_MAX = 100, STAM_RANGE = 260 /* px the player can walk with a full bar - lower = shorter range */, STAM_JUMP = 20, STAM_FLIP = 20, STAM_GATE = true;
+  const STAM_MAX = 100, STAM_RANGE = 260 /* px the player can walk with a full bar - lower = shorter range */, STAM_JUMP = 40, STAM_FLIP = 40, STAM_GATE = true;
   const human = w => { try { const t = w && G.teams[w.team]; return !!(t && !t.cpu); } catch (e) { return false; } };
   const full = () => window.STAM_FULL || STAM_MAX;   // the online Arena gives less energy (arena_fight.js)
   const st = w => { if (w.stam == null) w.stam = full(); return w.stam; };
