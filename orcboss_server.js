@@ -74,7 +74,7 @@ const idleF = w => OR.IDLE;   // ONE fixed idle picture: the 4 idle sprite frame
   //  3) nowhere to throw from = the old walk + jump logic (ai.js swarmStep) toward the player, re-checking for a throw every few frames.
   //  Tune:  OR_WS_SS = spear size on screen, OR_WS_DMG / OR_WS_BLAST = damage / blast, OR_WS_REACH = how far (px) a whelp will walk to find a throwing spot.
   // ======================================================================================================
-  const OR_WS_SS = 0.5, OR_WS_DMG = 20, OR_WS_BLAST = 32, OR_WS_REACH = 520, OR_WS_AIM = 22, OR_WS_AFTER = 36;
+  const OR_WS_SS = 0.5, OR_WS_DMG = 20, OR_WS_BLAST = 32, OR_WS_REACH = 130, OR_WS_AIM = 22, OR_WS_AFTER = 36;
   const OR_SPEAR = { spr: 'cimg:proj/C01_Gutrot_Spear_proj.png', ss: OR_WS_SS, speed: 12, g: .09, wind: 0, glow: null, add: false, dmg: OR_WS_DMG, blast: OR_WS_BLAST, hit: 'explosion_small', hs: .7, snd: 'mp3_orc_spear', hitSnd: 'orc_spear_hit', knock: 5, trail: false, life: 900 };
   if (typeof CMINIONS !== 'undefined' && CMINIONS.gutrot) { const c = CMINIONS.gutrot; c.mw = Object.assign({}, c.mw, { name: 'Spear Throw', desc: 'Throws a spear (fists up close)', spear: true }); }
   const OR_SPEEDS = [8, 10.5, 13, 15.5, 17];

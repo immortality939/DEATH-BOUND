@@ -141,6 +141,7 @@ const AI = {
   //   - the target stands on FLOATING GROUND: it walks to about MINION_SHOOT_STAND px from him and fires up at him. When the target comes back down to the floor it does NOT shoot: it walks to him and hits him.
   //   - the target cannot be reached on foot (wall, deep hole, far corner): it fires from where it stands (while he is within MINION_SHOOT_RANGE px).
   // The other small creatures (whelps, calves, wolves, slimes, baby dragons) have no m.mw.proj / their own scripts: they are not touched.
+  perchSolve(x,y,tx,ty,sp,g){const d=tx>=x?1:-1,el0=Math.round(Math.atan2(y-ty,Math.abs(tx-x))/D2R),els=[];for(let e=el0;e<=86;e+=2)els.push(e);for(let e=el0-2;e>=-30;e-=2)els.push(e);let best={a:Math.atan2(ty-y,tx-x),v:sp,md:1e9};for(const k of[1,1.25,1.5,1.8]){const v=Math.min(17,sp*k);for(const el of els){const a=d>0?-el*D2R:Math.PI+el*D2R;let px=x,py=y,vx=Math.cos(a)*v,vy=Math.sin(a)*v,m=1e9;for(let i=0;i<320;i++){vy+=g;const n=Math.max(1,Math.ceil(Math.hypot(vx,vy)/3));let stop=!1;for(let j=0;j<n;j++){px+=vx/n,py+=vy/n;const q=Math.hypot(px-tx,py-ty);q<m&&(m=q);if(G.terrain.solid(px,py)){stop=!0;break}}if(stop||m<14||(vy>0&&py>ty+240)||py<-900)break}if(m<best.md){best={a:a,v:v,md:m};if(m<14)return best}}}return best},perchStep(t,tg){if(t.pT!==G.turnCount){t.pT=G.turnCount,t.pn=0,t.pw=0,t.pg=null,t.pb=null;const sc=t.sc||1,list=[{x:t.x,y:t.y}],side=tg.x>=t.x?1:-1;for(const dir of[side,-side]){let q={x:t.x,y:t.y};for(let i=1;i<=96;i++){const n=simWalk(q,dir,sc);if(!n)break;q=n,i%16==0&&list.push({x:q.x,y:q.y})}}t.pk=list}if(!t.pg){const s=t.pk[t.pn++];if(s){const ox=t.x,oy=t.y,of=t.face,oa=t.aim;t.x=s.x,t.y=s.y,t.face=tg.x>=s.x?1:-1,t.aim=45;const[cx,cy]=bodyCenter(tg),[gx,gy]=gripWorld(t),p=t.mw.proj,md=this.perchSolve(gx,gy,cx,cy,p.speed||9,p.g||0).md;t.x=ox,t.y=oy,t.face=of,t.aim=oa;(!t.pb||md<t.pb.md-6)&&(t.pb={x:s.x,md:md});md<20&&(t.pg={x:s.x,md:md});return}t.pg=t.pb||{x:t.x}}if(Math.abs(t.x-t.pg.x)>1.5&&t.pw<110){const x0=t.x;t.pw++,walkWorm(t,t.pg.x>t.x?1:-1),Math.abs(t.x-x0)<.01&&(t.pw=999);return}this.shootStart(t,tg)},
   shooter(m) { return !!(m.minion && !m.hover && !m.ghost && m.mw && m.mw.proj); },
   onPlatform(m, tg) {   // is the target on floating ground (higher than a bot can ever jump)?
     const T = G.terrain, x = Math.max(0, Math.min(T.W - 1, Math.round(tg.x))), fy = T.floor && T.floor[x] != null ? T.floor[x] : null;
@@ -169,6 +170,7 @@ const AI = {
     const wd = m.mw, dir = tg.x >= m.x ? 1 : -1, sc = m.sc || 1;
     const [cx, cy] = bodyCenter(tg), dx = (cx - m.x) * dir, dy = cy - (m.y - 40), adx = Math.abs(cx - m.x);
     if (shoots && m.sh) return this.shootRun(m, tg);   // already shooting
+    if (shoots && G.adv) { m.perch = this.onPlatform(m, tg) || tg.y < m.y - 90; if (m.perch) return this.perchStep(m, tg); }   // target up high / on an isle: do not travel to him, find an angle and shoot
     const plat = shoots && this.onPlatform(m, tg);
     const giveUp = () => { if (shoots && adx <= MINION_SHOOT_RANGE) this.shootStart(m, tg); else m.done = true; };   // cannot walk to him: shoot from here if he is in range
     if (!plat && dx < wd.range + 8 && dx > -14 && Math.abs(dy) < 46) {   // in reach: swing once, then it is finished
@@ -266,7 +268,7 @@ const AI = {
       if (Math.abs(diff) <= 1.2) {
         I.up = I.down = false; this.t++; if (this.t < 18) return;
         const wd = p.wd; curTeam().sel = WEAPONS.indexOf(wd); w.aim = p.rel;
-        if (wd.charge && G.adv && isBoss(w)) { startFire(p.power); this.st = 'fired'; }   // ADVENTURE BOSSES shoot straight away: no power ruler, no waiting - the shot leaves with the power the AI worked out
+        if (wd.charge && G.adv) { startFire(p.power); this.st = 'fired'; }   // ADVENTURE BOSSES shoot straight away: no power ruler, no waiting - the shot leaves with the power the AI worked out
         else if (wd.charge) { this.st = 'charge'; this.cf = 0; I.fire = true; I.firePressed = true; } else { I.firePressed = true; this.st = 'fired'; }
       }
     } else if (this.st === 'charge') {

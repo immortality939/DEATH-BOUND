@@ -685,10 +685,10 @@ function minionShot(m, tg) {   // one projectile of the bot's own weapon (m.mw.p
   m.face = cx >= m.x ? 1 : -1;
   let [gx, gy] = gripWorld(m); setAim(Math.atan2(cy - gy, cx - gx));
   if (gun) [gx, gy] = muzzleWorld(m, { id: wd.art, hold: wd.hold }); else gx += m.face * 6;   // gun: out of the barrel / imp: out of the hand
-  const a = aimMinionShot(gx, gy, cx, cy, sp, g).a + rnd(-1.2, 1.2) * D2R; setAim(a);
+  const o = m.perch ? AI.perchSolve(gx, gy, cx, cy, sp, g) : null, v = o ? o.v : sp, a = (o ? o.a : aimMinionShot(gx, gy, cx, cy, sp, g).a) + rnd(-1.2, 1.2) * D2R; setAim(a);
   const sn = pr.snd || ''; if (sn.slice(0, 4) === 'mp3_') Snd.mp3(sn.slice(4), .55); else if (sn) Snd.play(sn, .6);   // the weapon's own shoot mp3 (its hit mp3 plays when the shot lands: pr.hitSnd)
   addFx('spark_hit', gx, gy, .5);
-  return spawnProj({ x: gx, y: gy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, w: wd, p: pr, owner: m, kind: 'shot', fuse: 0, life: pr.life || 700 });
+  return spawnProj({ x: gx, y: gy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: wd, p: pr, owner: m, kind: 'shot', fuse: 0, life: pr.life || 700 });
 }
 
 // ---------------- boss stomp ----------------
