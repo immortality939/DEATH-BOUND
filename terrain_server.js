@@ -92,8 +92,8 @@ class Terrain {
   // Past that far edge (where the picture ends) there is a solid wall. Other modes keep the open sea edge.
   solid(x, y) {
     x = x | 0; y = y | 0;
-    if (x < 0 || x >= this.W) { if (!this.eL) return false; const c = x < 0 ? -x - 1 : x - this.W; if (c >= EDGE_EXT) return true; if (y < 0) return false; if (y >= this.H) return true; return (x < 0 ? this.eL : this.eR)[c * this.H + y] === 1; }
-    if (y < 0) return false; if (y >= this.H) return true; return this.mask[y * this.W + x] === 1; }
+    if (x < 0 || x >= this.W) { if (!this.eL) return false; const c = x < 0 ? -x - 1 : x - this.W; if (c >= EDGE_EXT) return true; if (y < 0) return false; if (y >= this.H) return !this.under; return (x < 0 ? this.eL : this.eR)[c * this.H + y] === 1; }
+    if (y < 0) return false; if (y >= this.H) return !this.under; return this.mask[y * this.W + x] === 1; }   // Adventure maps (they have .under): nothing is solid below the map, so a player who falls through a hole drops out and dies instead of standing on the bottom edge
   generate() {
     const W = this.W, H = this.H, R = mulberry(this.seed * 7919 + 13), m = this.mask;
     const p1 = R() * 6.28, p2 = R() * 6.28, p3 = R() * 6.28, base = H * 0.56;
