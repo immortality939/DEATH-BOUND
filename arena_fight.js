@@ -386,10 +386,43 @@ const ArenaFight = (() => {
     buildGame();
   }
 
+  // ---------- FAIR PLAY: on another player's turn my screen shows only MY things (never his ruler, aim line, weapon box, heals, items or energy) ----------
+  const ARENA_ENERGY = 70;   // energy bar in the Arena (it was 100)
+  const theirTurn = () => !!F && !F.ended && G.mode === 'play' && !!G.activeWorm && ownerOf(G.activeWorm) !== F.me;
+  const myRobot = () => G.worms.find(w => ownerOf(w) === F.me && w.state !== 'dead' && w.state !== 'drown') || G.worms.find(w => ownerOf(w) === F.me);
+  function fairOn() {
+    const hud = UI.hud, meter = UI.meter, render = renderGame;
+    window.STAM_FULL = ARENA_ENERGY; window.STAM_THEIRS = theirTurn;
+    UI.hud = function () {
+      const mine = theirTurn() ? myRobot() : null;
+      if (!mine) return hud.apply(this, arguments);
+      const a = G.activeWorm, fly = G.flyMode, used = G.potUsed;
+      G.activeWorm = mine; G.flyMode = false; G.potUsed = 0;   // only while the buttons are drawn, put back right after
+      try { hud.apply(this, arguments); }
+      finally { G.activeWorm = a; G.flyMode = fly; G.potUsed = used; }
+      $('wbtn').style.opacity = .55; const p = $('bPass'); if (p) p.style.visibility = 'hidden';
+    };
+    UI.meter = function () {
+      if (!theirTurn()) return meter.apply(this, arguments);
+      const p = $('pwr'); p.classList.remove('on', 'faint');
+      for (const s of ['.last', '.lm', '.lt']) { const el = p.querySelector(s); if (el) el.style.display = 'none'; }
+    };
+    renderGame = function () {   // his aim line and angle number are only drawn for "not CPU": say CPU for this one picture
+      const t = theirTurn() ? curTeam() : null, cpu = t && t.cpu;
+      if (t) t.cpu = true;
+      try { return render.apply(this, arguments); } finally { if (t) t.cpu = cpu; }
+    };
+    return () => {
+      UI.hud = hud; UI.meter = meter; renderGame = render; delete window.STAM_FULL; delete window.STAM_THEIRS; UI.lastSig = '';
+      const p = $('pwr'); if (p) for (const s of ['.last', '.lm', '.lt']) { const el = p.querySelector(s); if (el) el.style.display = 'none'; }
+    };
+  }
+
   // ---------- hooks (put back in unhook) ----------
   function hook() {
     _rand = Math.random;
     H = { ug: updateGame, up: usePotion, dt: doTeleport, sp: Snd.play, cp: UI.canPick, tp: UI.togglePause, so: UI.showOver, bPass: $('bPass').onclick, bQuit: $('bQuit').onclick, wbtn: $('wbtn').onclick, fbtn: $('fbtn').onclick, dc: dropCrate };
+    H.fair = fairOn();
     updateGame = stepOnline;
     H.st = startTurn; startTurn = function () { if (F && F.outs && F.outs.size) applyOuts(); return H.st.apply(this, arguments); };   // players who left: their robots die at the same turn on every phone
     dropCrate = function () { /* online Arena: no falling item boxes */ };
@@ -417,6 +450,7 @@ const ArenaFight = (() => {
   function unhook() {
     if (!H) return;
     try {
+      if (H.fair) H.fair();
       if (H.dc) dropCrate = H.dc;
       if (H.st) startTurn = H.st;
       updateGame = H.ug; usePotion = H.up; doTeleport = H.dt; Snd.play = H.sp; UI.canPick = H.cp; UI.togglePause = H.tp; UI.showOver = H.so;
