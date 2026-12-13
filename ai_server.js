@@ -322,6 +322,46 @@ const AI = {
     return out;
   };
 
+  // no clear shot: find the arc to the player that goes through the THINNEST wall, and shoot the first block on it.
+  // Each hit digs deeper, so after a few turns the hole is open and the bot can hit the player.
+  AI.breachShot = function* (t, tg, wd) {
+    const pr = wd.proj, blast = pr.blast || 12, T = G.terrain, wind = pr.wind ? windAcc() * pr.wind : 0, grav = pr.g || 0;
+    const pows = wd.charge ? POWS : [1];
+    let best = null;
+    for (let a = -60; a <= 84; a += 2) {
+      const [cx, cy] = bodyCenter(tg), face = cx >= t.x ? 1 : -1, of = t.face, oa = t.aim;
+      t.face = face; t.aim = a; this.prep();
+      const [mx, my] = muzzleWorld(t, wd), dr = aimDir(t);
+      t.face = of; t.aim = oa;
+      for (let k = 0; k < pows.length; k++) {
+        const sp = Array.isArray(pr.speed) ? powSpeed(pr.speed[0], pr.speed[1], pows[k]) : pr.speed;
+        let x = mx, y = my, vx = dr[0] * sp, vy = dr[1] * sp, thick = 0, first = null, end = null;
+        for (let s = 0; s < 400 && !end; s++) {
+          vx += wind; vy += grav;
+          const n = Math.max(1, Math.ceil(Math.hypot(vx, vy) / 3)), sx = vx / n, sy = vy / n;
+          for (let i = 0; i < n && !end; i++) {
+            x += sx; y += sy;
+            if (T.solid(x, y)) {
+              const col = Math.max(0, Math.min(T.W - 1, Math.round(x)));
+              if (T.floor && y >= T.floor[col]) end = 'no';                  // unbreakable ground
+              else { thick += Math.hypot(sx, sy); if (!first) first = [x, y]; }
+            }
+            if (Math.abs(x - cx) < 18 && Math.abs(y - cy) < 30) end = 'ok';
+            else if (y > WATER_Y || y < -1200 || x < -100 - sideExt() || x > WORLD_W + 100 + sideExt()) end = 'no';
+            else if (!first) for (const w of this._sh) if (w.t !== t && w.t.team === t.team && x >= w.x0 && x <= w.x1 && y >= w.y0 && y <= w.y1) end = 'no';   // a friend is in the way
+          }
+        }
+        if (end !== 'ok' || !first) continue;
+        if (dist(first[0], first[1], t.x, t.y - 30) < blast + 36) continue;   // too close: he would hurt himself
+        if (G.worms.some(w => w !== t && w.team === t.team && w.state !== 'dead' && dist(first[0], first[1], w.x, w.y - 40) < blast + 20)) continue;
+        if (!best || thick < best.thick) best = { thick, a, k, face };
+      }
+      this._sh = null;
+      yield;
+    }
+    return best && { wd, rel: best.a, power: wd.charge ? POWS[best.k] : 1, tg, face: best.face, score: 0, breach: true };
+  };
+
   AI.accG = function* (t, plan) {
     const lvl = 'undefined' != typeof Adventure ? 0 | Adventure.diff : 0, want = Math.random() < this.ACC[lvl];
     const ammo = G.teams[t.team].ammo;
@@ -353,7 +393,8 @@ const AI = {
     }
 
     // ---- no shot from here (usually a tall wall): walk BACK first, then forward, until there is an angle ----
-    if (this.repo || G.timer < 480) return plan;
+    const breach = function* () { for (const e of foes) { const b = yield* AI.breachShot(t, e, wds[0]); if (b) return b; } return null; };
+    if (this.repo || G.timer < 480) return (yield* breach()) || plan;
     const tg = foes[0], sc = t.sc || 1, away = tg.x >= t.x ? -1 : 1;
     let retreat = null;
     for (const dir of [away, -away]) {
@@ -372,7 +413,9 @@ const AI = {
         if (r.hits.length) return { go: s.x };
       }
     }
-    return retreat && Math.abs(retreat.x - t.x) > 20 ? { go: retreat.x } : plan;
+    const b = yield* breach();                             // nowhere to walk for a clear shot: blast the wall
+    if (b) return b;
+    return retreat && Math.abs(retreat.x - t.x) > 20 ? { go: retreat.x } : plan;   // too close to the wall: step back, then blast it
   };
 
   const begin = AI.begin, afterPlan = AI.afterPlan, update = AI.update;
@@ -380,6 +423,7 @@ const AI = {
 
   AI.afterPlan = function (t) {
     const p = this.plan;
+    if (p && p.breach) showBanner(t.name + ' blasts the wall!', '#ffb347');
     if (!p || p.go == null) return afterPlan.apply(this, arguments);
     this.plan = null; this.repo = true; this.st = 'repos'; this.goal = p.go;
     this.dir = p.go > t.x ? 1 : -1; this.stuck = 0; this.lastX = t.x;
