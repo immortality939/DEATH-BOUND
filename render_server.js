@@ -348,7 +348,7 @@ function blitView(ctx, im, ox, oy, x0, y0, x1, y1) {
 function renderGame(ctx, W, H) {
   const t = G.frame, c = G.cam, z = (H / 600) * c.mul * (W < 700 ? .85 : 1);
   const EM = G.terrain && G.terrain.under ? EDGE_EXT - 20 : 120;   // Adventure: the camera can follow a robot onto the ground beside the map
-  let cx = clamp(c.x, W / 2 / z - EM, WORLD_W - W / 2 / z + EM), cy = clamp(c.y, H / 2 / z - 380, WORLD_H - H / 2 / z + 90);
+  let cx = clamp(c.x, W / 2 / z - EM, WORLD_W - W / 2 / z + EM), cy = clamp(c.y, H / 2 / z - 380, G.terrain && G.terrain.under ? WORLD_H - H / 2 / z - (c.shake || 0) / 2 / z : WORLD_H - H / 2 / z + 90);   // Adventure: the camera stops exactly at the bottom of the map (no copy of the ground below it)
   if (W / z > WORLD_W + 240) cx = WORLD_W / 2; const sk = c.shake; const shx = (Math.random() - .5) * sk, shy = (Math.random() - .5) * sk;
   VIEW = { z, cx, cy, W, H };
   // PERFORMANCE: what the camera sees, in world px. Robots / shots / effects / particles that are FAR outside it are not drawn (the game still moves them every step, only the drawing is skipped).
@@ -359,9 +359,8 @@ function renderGame(ctx, W, H) {
   ctx.save(); ctx.translate(W / 2 - cx * z + shx, H / 2 - cy * z + shy); ctx.scale(z, z);
   { const pad = 34 / z + 2, vx0 = cx - W / 2 / z - pad, vx1 = cx + W / 2 / z + pad, vy0 = cy - H / 2 / z - pad, vy1 = cy + H / 2 / z + pad;   // camera view in world px (+ room for the screen shake)
     if (G.terrain.under) { const T = G.terrain, ox = -T.underX;   // Adventure: ground beside / below the map. The middle of this picture is empty (the map itself is drawn on top), so only the 3 strips are drawn, and only when the camera can see them
-      blitView(ctx, T.under, ox, 0, vx0, vy0, Math.min(vx1, 0), vy1);                                   // left of the map
-      blitView(ctx, T.under, ox, 0, Math.max(vx0, T.W), vy0, vx1, vy1);                                 // right of the map
-      blitView(ctx, T.under, ox, 0, Math.max(vx0, 0), Math.max(vy0, T.H), Math.min(vx1, T.W), vy1); }   // below the map
+      blitView(ctx, T.under, ox, 0, vx0, vy0, Math.min(vx1, 0), Math.min(vy1, T.H));                    // left of the map
+      blitView(ctx, T.under, ox, 0, Math.max(vx0, T.W), vy0, vx1, Math.min(vy1, T.H)); }                // right of the map (nothing is drawn below the map any more)
     blitView(ctx, G.terrain.canvas, 0, 0, vx0, vy0, vx1, vy1); }
   for (const cr of G.crates) drawCrate(ctx, cr, t);
   for (const p of G.projs) if ((p.kind === 'mine' || p.kind === 'timed') && !outV(p.x, p.y, 500)) drawProj(ctx, p, t);

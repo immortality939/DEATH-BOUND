@@ -18,6 +18,8 @@ const FLAT_ARENAS = {   // every BOSS stage ground: ONE flat floor from the far 
   adv_prism_arena: { y: 800, keep: 740, baked: 1 }, adv_void_arena: { y: 850, keep: 780, baked: 1 }, adv_quarry_arena: { y: 800, keep: 740, baked: 1 }, adv_ember_kong: { y: 800, keep: 740, baked: 1 },
   adv_dunes_b3: { y: 800, keep: 740, baked: 1 }, adv_marble_b3: { y: 800, keep: 740, baked: 1 }, adv_bog_b3: { y: 800, keep: 740, baked: 1 }, adv_prism_b3: { y: 800, keep: 740, baked: 1 },
   adv_prism_b3w: { y: 800, keep: 740, baked: 1 }, adv_void_b3: { y: 800, keep: 740, baked: 1 } };
+// Adventure: the bottom rows of some map pictures are a mirrored / smeared copy of the ground above (a fake fill). They are cut off: the world ends where the real ground ends, so the ground reaches the bottom of the screen with nothing half-drawn below it. Rows removed from the bottom of each picture:
+const MAP_CROP = {"adv_glacier":38,"adv_throne":78,"adv_citadel":123,"adv_ruins":33,"adv_ember":75,"adv_void":33,"adv_void_arena":31,"adv_bog_arena":51,"adv_marble":50,"adv_quarry":61,"adv_quarry_arena":102,"adv_dunes_b3":62,"adv_bog_b3":42,"adv_prism_b3w":30,"adv_marble_b3":92,"adv_void_b3":92,"adv_canyon":6,"adv_arena":6,"adv_storm":6,"adv_dunes":6,"adv_dunes_arena":6,"adv_ember_arena":6,"adv_ruins_arena":6,"adv_bog":6,"adv_prism":6,"adv_prism_arena":6,"adv_marble_arena":6,"adv_prism_b3":6,"adv_ember_kong":6};
 const EDGE_EXT = 360;   // Adventure: how far the real ground reaches beyond the left / right edge of the map (the picture reaches 400)
 class Terrain {
   // map = an entry of MAPS (maps.js). Its PNG is already painted: opaque pixel = ground. Without a picture the old random terrain is used.
@@ -30,7 +32,8 @@ class Terrain {
     if (im && im.complete && im.naturalWidth && typeof MAP_RUNS !== 'undefined' && MAP_RUNS[map.id]) this.fromImage(im, map.id); else { this.generate(); this.paint(); }
   }
   fromImage(im, id) {   // picture = what you see; MAP_RUNS = what is solid (same shape, exact)
-    const W = this.W, H = this.H, c = this.ctx, m = this.mask, fl = null; let cols = MAP_RUNS[id]; c.clearRect(0, 0, W, H); c.drawImage(im, 0, 0, W, H);
+    const W = this.W, H = this.H, c = this.ctx, m = this.mask, fl = null; let cols = MAP_RUNS[id]; c.clearRect(0, 0, W, H);
+    { const cr = MAP_CROP[id] | 0, ih = im.naturalHeight || im.height; if (cr) c.drawImage(im, 0, 0, im.naturalWidth || im.width, ih * H / (H + cr), 0, 0, W, H); else c.drawImage(im, 0, 0, W, H); }   // the picture's fake bottom rows (MAP_CROP) are not drawn
     if (fl) {   // flat boss ground: new solid runs, and the picture is cut to them (hill / caves / slopes of the picture disappear)
       cols = MAP_RUNS[id] = Array.from({ length: W }, (_, x) => { const r = cols[x] || [], o = []; if (fl.keep) for (let k = 0; k < r.length; k += 2) if (r[k + 1] <= fl.keep) o.push(r[k], r[k + 1]); o.push(fl.y, H); return o; });
       if (!fl.baked) { c.save(); c.globalCompositeOperation = 'destination-in'; this.runPath(cols); c.fill(); c.restore(); }   // baked = the PNG already has the flat ground

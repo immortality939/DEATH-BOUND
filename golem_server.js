@@ -130,7 +130,7 @@ const GM_T_STOMP = [[0, 0], [12, 16], [26, 17], [44, 18], [58, 18], [66, 19], [9
   // ---------- the map width: this map is wider than the others ----------
   const _ng = newGame;
   newGame = function (setup) {
-    { const dm = setup && setup.map && typeof MAP_DIM !== 'undefined' && MAP_DIM[setup.map.id]; WORLD_W = dm ? dm[0] : (setup && setup.map && setup.map.w) || 2800; WORLD_H = dm ? dm[1] : 1000; }   // every Adventure map has its own size (MAP_DIM in adventure_server.js), everything else is 2800 x 1000
+    { const dm = setup && setup.map && typeof MAP_DIM !== 'undefined' && MAP_DIM[setup.map.id]; WORLD_W = dm ? dm[0] : (setup && setup.map && setup.map.w) || 2800; WORLD_H = dm ? dm[1] - (typeof MAP_CROP !== 'undefined' ? (MAP_CROP[setup.map.id] | 0) : 0) : 1000; }   // every Adventure map has its own size (MAP_DIM in adventure_server.js), everything else is 2800 x 1000
     const r = _ng.apply(this, arguments); G.gmWaves = []; return r;
   };
 
