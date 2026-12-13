@@ -292,3 +292,118 @@ const AI = {
     }
   }
 };
+
+/* ===== ADVENTURE BOTS: accuracy 70 / 80 / 90 % and "step back from tall walls" ===== */
+(function () {
+  AI.ACC = [.7, .8, .9];            // Normal, Hard, Heroic
+  const POWS = [.3,.34,.38,.42,.46,.5,.54,.58,.62,.66,.7,.74,.78,.82,.86,.9,.94,.96,1.02,1.1,1.18,1.26,1.34,1.42,1.5];
+  const BACK_STEPS = 240, EVERY = 24, COOP_THINK_STEPS = 6;
+
+  // try every angle and power from position "at" (the bot is put back before each yield)
+  AI.solveShot = function* (t, at, tg, wd, coarse) {
+    const out = { hits: [], miss: [], far: [], map: new Set() };
+    const blast = wd.proj.blast || 12, pows = wd.charge ? POWS : [1], da = coarse ? 4 : 2, dk = coarse ? 2 : 1;
+    for (let a = -60; a <= 84; a += da) {
+      const ox = t.x, oy = t.y, of = t.face;
+      t.x = at.x; t.y = at.y;
+      const [cx, cy] = bodyCenter(tg), face = cx >= t.x ? 1 : -1;
+      t.face = face; this.prep();
+      for (let k = 0; k < pows.length; k += dk) {
+        const c = this.sim(t, wd, a, pows[k]);
+        if (!c) continue;
+        if (dist(c.x, c.y, t.x, t.y - 30) < blast + 36 && wd.type !== 'burst') continue;   // would blow himself up
+        const d = dist(c.x, c.y, cx, cy), h = { a, k, face };
+        if (c.hit === tg || (!c.hit && !c.out && wd.type !== 'timed' && d < .4 * blast)) { out.hits.push(h); out.map.add(a + '_' + k); }
+        else if (!(c.hit && c.hit.team !== t.team) && d > blast + 60) (d < blast + 240 ? out.miss : out.far).push(h);
+      }
+      t.x = ox; t.y = oy; t.face = of; this._sh = null;
+      yield;
+    }
+    return out;
+  };
+
+  AI.accG = function* (t, plan) {
+    const lvl = 'undefined' != typeof Adventure ? 0 | Adventure.diff : 0, want = Math.random() < this.ACC[lvl];
+    const ammo = G.teams[t.team].ammo;
+    const foes = aliveWorms().filter(e => e.team !== t.team).sort((a, b) => dist(t.x, t.y, a.x, a.y) - dist(t.x, t.y, b.x, b.y));
+    if (!foes.length || (plan && plan.wd.type === 'melee')) return plan;
+    if (plan && foes.includes(plan.tg)) { foes.splice(foes.indexOf(plan.tg), 1); foes.unshift(plan.tg); }
+    const wds = WEAPONS.filter(w => ammo[w.id] > 0 && w.proj && w.proj.speed && w.type !== 'melee' && w.type !== 'place');
+    if (plan && wds.includes(plan.wd)) { wds.splice(wds.indexOf(plan.wd), 1); wds.unshift(plan.wd); }
+    if (!wds.length) return plan;
+    const here = { x: t.x, y: t.y };
+
+    for (const tg of foes) for (const wd of wds) {
+      const r = yield* this.solveShot(t, here, tg, wd, false);
+      if (!r.hits.length) continue;                       // wall in the way for this target / weapon
+      const dk = 1;
+      let pick = null;
+      if (want) {                                         // the safest hit: most neighbour settings also hit
+        let best = -1;
+        for (const h of r.hits) {
+          let n = Math.random() * .5;
+          for (const x of [-2, 0, 2]) for (const y of [-dk, 0, dk]) if (r.map.has((h.a + x) + '_' + (h.k + y))) n++;
+          if (n > best) { best = n; pick = h; }
+        }
+      } else {
+        const list = r.miss.length ? r.miss : r.far;
+        pick = list.length ? list[rint(0, list.length - 1)] : r.hits[0];
+      }
+      return { wd, rel: pick.a, power: wd.charge ? POWS[pick.k] : 1, tg, face: pick.face, score: 0 };
+    }
+
+    // ---- no shot from here (usually a tall wall): walk BACK first, then forward, until there is an angle ----
+    if (this.repo || G.timer < 480) return plan;
+    const tg = foes[0], sc = t.sc || 1, away = tg.x >= t.x ? -1 : 1;
+    let retreat = null;
+    for (const dir of [away, -away]) {
+      const spots = [];
+      let q = { x: t.x, y: t.y };
+      for (let i = 1; i <= BACK_STEPS; i++) {
+        const n = simWalk(q, dir, sc);
+        if (!n) break;
+        q = n;
+        if (i % EVERY === 0) spots.push({ x: q.x, y: q.y });
+      }
+      if (q.x !== t.x && (!spots.length || spots[spots.length - 1].x !== q.x)) spots.push({ x: q.x, y: q.y });
+      if (dir === away && spots.length) retreat = spots[spots.length - 1];
+      for (const s of spots) {
+        const r = yield* this.solveShot(t, s, tg, wds[0], true);
+        if (r.hits.length) return { go: s.x };
+      }
+    }
+    return retreat && Math.abs(retreat.x - t.x) > 20 ? { go: retreat.x } : plan;
+  };
+
+  const begin = AI.begin, afterPlan = AI.afterPlan, update = AI.update;
+  AI.begin = function (t) { this.repo = false; return begin.apply(this, arguments); };
+
+  AI.afterPlan = function (t) {
+    const p = this.plan;
+    if (!p || p.go == null) return afterPlan.apply(this, arguments);
+    this.plan = null; this.repo = true; this.st = 'repos'; this.goal = p.go;
+    this.dir = p.go > t.x ? 1 : -1; this.stuck = 0; this.lastX = t.x;
+  };
+
+  AI.update = function (t) {
+    if (this.st !== 'repos' || t.minion || G.phase !== 'aim' || t.state !== 'ground') return update.apply(this, arguments);
+    const inp = this.input;
+    this.reset();
+    Math.abs(t.x - this.lastX) < .2 ? this.stuck++ : this.stuck = 0;
+    this.lastX = t.x;
+    if ((this.goal - t.x) * this.dir <= 1 || this.stuck > 12 || G.timer < 360) { this.st = 'think'; this.t = 14; return; }
+    inp.left = this.dir < 0; inp.right = this.dir > 0;
+  };
+
+  // online co-op: every phone must finish thinking on the SAME frame, so count steps instead of milliseconds
+  const runThink = AI.runThink;
+  AI.runThink = function (t) {
+    if (!G.mp) return runThink.apply(this, arguments);
+    const g = this._g, face = t.face;
+    let n, i = 0;
+    if (this._tf != null) t.face = this._tf;
+    try { do { n = g.next(); } while (!n.done && ++i < COOP_THINK_STEPS); }
+    finally { this._tf = t.face; t.face = face; }
+    return n;
+  };
+})();
