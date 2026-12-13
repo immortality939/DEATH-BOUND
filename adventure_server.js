@@ -457,29 +457,33 @@ const Loot = {
   scrollOn(mi, boss) { const f = ADV_MAPS.findIndex(m => m.id === this.SCROLL_FROM); return !!boss && f >= 0 && mi >= f; },
   // ---- WINGS: a loot card on BOSS boards only, from Sandstorm Dunes up to the last map (same rule as the Guardian Scroll). The rarity follows the map's loot odds: Common / Rare early, Epic / Legendary on the late maps and on HARD / HEROIC ----
   WING_CARDS: 1,          // how many Wings cards are on each boss board there
-  wingPick(lv, own) {     // pick one of the 4 Wings by the loot-level rarity odds (Wings you do not own yet come up more often)
-    const W = this.weights(lv), L = WING_ITEMS.map(it => ({ it, w: ((W[it.rar] || 0) + .05) * (own.has(it.id) ? .4 : 1) })); let r = Math.random() * L.reduce((a, c) => a + c.w, 0);
+  wingPick(lv, own, ok) {     // pick one of the 4 Wings by the loot-level rarity odds (Wings you do not own yet come up more often)
+    const W = this.weights(lv), L = WING_ITEMS.map(it => ({ it, w: ((W[it.rar] || 0) + .05) * (own.has(it.id) ? .4 : 1) })).filter(c => !ok || ok(c.it.rar)); if (!L.length) return null; let r = Math.random() * L.reduce((a, c) => a + c.w, 0);
     for (const c of L) { r -= c.w; if (r <= 0) return c.it; } return L[0].it;
   },
   // ---- NECKLACES: a loot card on EVERY boss board (never on stage boards). Which one follows the loot level (map + difficulty): the +10% Cord Pendant on the first maps, the +50% Voidwing Collar on the last maps / HEROIC; ones you do not own yet come up more often ----
   NECK_CARDS: 1,          // how many Necklace cards are on each boss board
-  neckPick(lv, own) {
-    const c = 1 + Math.max(0, Math.min(this.LV_MAX, lv)) / this.LV_MAX * 4, L = NECK_ITEMS.map((it, k) => ({ it, w: (Math.max(0, 1 - Math.abs(k + 1 - c) / 1.5) + .03) * (own.has(it.id) ? .4 : 1) })); let r = Math.random() * L.reduce((a, x) => a + x.w, 0);
+  neckPick(lv, own, ok) {
+    const c = 1 + Math.max(0, Math.min(this.LV_MAX, lv)) / this.LV_MAX * 4, L = NECK_ITEMS.map((it, k) => ({ it, w: (Math.max(0, 1 - Math.abs(k + 1 - c) / 1.5) + .03) * (own.has(it.id) ? .4 : 1) })).filter(x => !ok || ok(x.it.rar)); if (!L.length) return null; let r = Math.random() * L.reduce((a, x) => a + x.w, 0);
     for (const x of L) { r -= x.w; if (r <= 0) return x.it; } return L[0].it;
   },
   // ---- GLOVES: loot cards on EVERY boss board (never on stage boards). Rarity follows the map's loot odds (Common early ... Legendary on the late maps / HARD / HEROIC); inside a rarity the weaker pairs drop on early maps and the strongest on late ones. Pairs you do not own yet come up more often ----
   GLOVE_CARDS: 2,         // how many Glove cards are on each boss board
-  glovePick(lv, own, skip) {
+  glovePick(lv, own, skip, ok) {
     const W = this.weights(lv), L = [];
     this.RAR.forEach(r => {
-      if (!(W[r] > .5)) return; const list = GLOVE_ITEMS.filter(i => i.rar === r).sort((a, b) => this.gloveScore(a) - this.gloveScore(b)); if (!list.length) return;
+      if (!(W[r] > .5) || (ok && !ok(r))) return; const list = GLOVE_ITEMS.filter(i => i.rar === r).sort((a, b) => this.gloveScore(a) - this.gloveScore(b)); if (!list.length) return;
       const q = Math.max(0, Math.min(1, (lv - this.RAR_SPAN[r][0]) / (this.RAR_SPAN[r][1] - this.RAR_SPAN[r][0])));
       list.forEach((it, k) => { if (skip && skip.has(it.id)) return; const pos = list.length > 1 ? k / (list.length - 1) : .5, g = Math.exp(-Math.pow((pos - q) / .45, 2)) + .06; L.push({ it, w: W[r] * g * (own.has(it.id) ? .3 : 1.6) }); });
     });
-    if (!L.length) return GLOVE_ITEMS.find(i => i.rar === 'common');
+    if (!L.length) return ok ? null : GLOVE_ITEMS.find(i => i.rar === 'common');
     let r = Math.random() * L.reduce((a, c) => a + c.w, 0); for (const c of L) { r -= c.w; if (r <= 0) return c.it; } return L[L.length - 1].it;
   },
   gloveScore(it) { const s = it.stats; return (s.dmg || 0) * 3 + ((s.vit || 0) + (s.dex || 0) + (s.agi || 0) + (s.luk || 0)) * 1.5; },
+  // ---- BOSS BOARD RULES (30 cards) ----
+  //   BOSS_UNIQUE = rarities that can show only ONCE on a boss board, counting every card type (gear, weapons, gloves, wings, necklace). Add 'rare' / 'common' to the list to limit them too.
+  //   BOSS_MIN_PCT = a rarity only shows on a boss board when its chance on that map + difficulty is at least this many % (so no Common items on a very hard boss).
+  BOSS_UNIQUE: ['epic', 'legendary'], BOSS_MIN_PCT: 8,
   RAR: ['common', 'rare', 'epic', 'legendary'],
   LV_SHIFT: [0, 5, 10], LV_MAX: 18,
   ANCHORS: [[0, [90, 10, 0, 0]], [3, [62, 34, 4, 0]], [6, [30, 50, 18, 2]], [9, [10, 42, 40, 8]], [12, [0, 25, 50, 25]], [15, [0, 12, 45, 43]], [18, [0, 5, 40, 55]]],   // [lv, [Common, Rare, Epic, Legendary] weights]
@@ -516,30 +520,35 @@ const Loot = {
     return Math.max(10, Math.round(base[k] * (1 + .25 * mi) * ADV_DIFFS[Adventure.diff | 0].chips / 10) * 10);   // HARD / HEROIC pay more chips
   },
   roll(si, boss) {   // stages: 1-2 gear cards from this map's table, the rest chips / stones. Boss board: 30 cards = 6 gear + 2 weapons + stones + chips (the best rarity this map can give is guaranteed once).
-    const mi = Adventure.mi | 0, st = Adventure.si | 0, df = Adventure.diff | 0, nItems = boss ? 6 : (Math.random() < .4 ? 2 : 1), n = boss ? 30 : 9;
+    const mi = Adventure.mi | 0, st = Adventure.si | 0, df = Adventure.diff | 0, nItems = boss ? 6 : 1, n = boss ? 30 : 9;   // stage board (3x3): exactly ONE gear card
     const lv = this.lvOf(mi, df, boss, st), W = this.weights(lv, mi, df), own = new Set((Profile.data || Profile.load()).owned.map(baseId)), out = [];
     const gear = this.pool(lv, false, mi, df), wpn = boss ? this.pool(lv, true, mi, df) : [];
+    const used = new Set(), ok = r => !boss || ((this.BOSS_UNIQUE.indexOf(r) < 0 || !used.has(r)) && (W[r] || 0) >= this.BOSS_MIN_PCT);   // boss board: a rarity in BOSS_UNIQUE shows once, and weak rarities do not show on hard bosses
     const pick = (sub, from) => {   // pick the rarity by the map's odds, then an item of it (items you don't own yet show up more often)
-      const R = {}; sub.forEach(c => (R[c.it.rar] = R[c.it.rar] || []).push(c)); const ks = Object.keys(R); if (!ks.length) return false;
+      sub = sub.filter(c => ok(c.it.rar)); const R = {}; sub.forEach(c => (R[c.it.rar] = R[c.it.rar] || []).push(c)); const ks = Object.keys(R); if (!ks.length) return false;
       let r = Math.random() * ks.reduce((a, k) => a + (W[k] || 0) + .001, 0), rar = ks[ks.length - 1]; for (const k of ks) { r -= (W[k] || 0) + .001; if (r <= 0) { rar = k; break; } }
       const L = R[rar], wf = c => c.g * (own.has(c.it.id) ? .25 : 1.6) + .001; let x = Math.random() * L.reduce((a, c) => a + wf(c), 0), p = L[L.length - 1]; for (const c of L) { x -= wf(c); if (x <= 0) { p = c; break; } }
-      from.splice(from.indexOf(p), 1); out.push({ it: p.it }); return true;
+      from.splice(from.indexOf(p), 1); out.push({ it: p.it }); used.add(p.it.rar); return true;
     };
-    if (boss) { const top = this.RAR.slice().reverse().find(r => W[r] >= 8); if (top) pick(gear.filter(c => c.it.rar === top), gear); }   // boss: one card of the best rarity this map can drop
-    while (out.length < nItems && gear.length) pick(gear, gear);
+    let gearN = 0;
+    if (boss) { const top = this.RAR.slice().reverse().find(r => W[r] >= 8); if (top && pick(gear.filter(c => c.it.rar === top), gear)) gearN++; }   // boss: one card of the best rarity this map can drop
     if (boss) for (let k = 0; k < 2 && wpn.length; k++) pick(wpn, wpn);   // BOSS KILL ONLY: 2 weapon cards (Shop or signature weapons) from the same map table
-    for (let k = boss ? 3 : (Math.random() < .7 ? 1 : 0); k > 0 && out.length < n; k--) out.push(this.stoneCard(mi, boss, df));   // 1-2 stones per card: 1 stone card on most stage boards, 3 on a boss board
+    if (this.scrollOn(mi, boss)) for (let k = 0; k < this.WING_CARDS && out.length < n; k++) { const w = this.wingPick(lv, own, ok); if (w) { out.push({ it: w }); used.add(w.rar); } }   // Wings card (Sandstorm Dunes and later, boss board only)
+    if (boss) for (let k = 0; k < this.NECK_CARDS && out.length < n; k++) { const x = this.neckPick(lv, own, ok); if (x) { out.push({ it: x }); used.add(x.rar); } }   // Necklace card (every boss board)
+    if (boss) { const got = new Set(); for (let k = 0; k < this.GLOVE_CARDS && out.length < n; k++) { const g = this.glovePick(lv, own, got, ok); if (g) { got.add(g.id); out.push({ it: g }); used.add(g.rar); } } }   // Glove cards (every boss board, two different pairs)
+    while (gearN < nItems && gear.length) { if (!pick(gear, gear)) break; gearN++; }   // the other gear cards (boss: 5 more)
+    { const su = new Set(); for (let k = boss ? 3 : (Math.random() < .7 ? 1 : 0); k > 0 && out.length < n; k--) { const sc = this.stoneCard(mi, boss, df, boss ? su : null); if (sc) out.push(sc); } }   // stones: 1 stone card on most stage boards, up to 3 on a boss board (each stone level only once there)
     if (this.scrollOn(mi, boss)) for (let k = 0; k < this.SCROLL_CARDS && out.length < n; k++) out.push({ scroll: 1, n: 1 });   // Guardian Scroll card (Sandstorm Dunes and later, boss board only)
-    if (this.scrollOn(mi, boss)) for (let k = 0; k < this.WING_CARDS && out.length < n; k++) out.push({ it: this.wingPick(lv, own) });   // Wings card (Sandstorm Dunes and later, boss board only)
-    if (boss) for (let k = 0; k < this.NECK_CARDS && out.length < n; k++) out.push({ it: this.neckPick(lv, own) });   // Necklace card (every boss board)
-    if (boss) { const got = new Set(); for (let k = 0; k < this.GLOVE_CARDS && out.length < n; k++) { const g = this.glovePick(lv, own, got); got.add(g.id); out.push({ it: g }); } }   // Glove cards (every boss board, two different pairs)
     while (out.length < n) out.push({ chips: this.chipVals(si, boss, mi) });
     for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }   // random positions every time
     return out;
   },
-  stoneCard(mi, boss, df = 0) {   // which stone: better kinds on later maps and on HARD / HEROIC (boss boards pay a bit better); 1 stone, sometimes 2
-    const c = 1 + mi * .5 + df * .8 + (boss ? .8 : 0), w = [1, 2, 3, 4, 5].map(t => Math.max(0, 1 - Math.abs(t - c) / 1.6));
-    let r = Math.random() * w.reduce((x, y) => x + y, 0), t = 1; for (; t < 5; t++) { r -= w[t - 1]; if (r <= 0) break; }
+  stoneCard(mi, boss, df = 0, used = null) {   // which stone: better kinds on later maps and on HARD / HEROIC (boss boards pay a bit better); 1 stone, sometimes 2
+    const c = 1 + mi * .5 + df * .8 + (boss ? .8 : 0), w = [1, 2, 3, 4, 5].map(t => used && used.has(t) ? 0 : Math.max(0, 1 - Math.abs(t - c) / 1.6)), sum = w.reduce((x, y) => x + y, 0);
+    let t = 1;
+    if (sum > 0) { let r = Math.random() * sum; for (; t < 5; t++) { r -= w[t - 1]; if (r <= 0) break; } }
+    else { t = c > 3 ? 5 : 1; if (used && used.has(t)) return null; }   // far past the last stone level: the best stone (was a bug: Heroic map 10 gave Level 1)
+    if (used) used.add(t);
     return { stone: t, n: Math.random() < (boss ? .5 : .3) ? 2 : 1 };
   },
   cardHTML(e, i) {
