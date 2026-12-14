@@ -425,7 +425,7 @@ const Adventure = {
     const M = ADV_MAPS[this.mi], SL = this.stagesOf(M), st = SL[this.si], w = G.winner, win = !!(w && !w.cpu), last = this.si >= SL.length - 1;
     this.win = win; $('hud').hidden = true; $('touch').hidden = true;
     if (win) this.setCleared(M.id, this.si + 1); else Wallet.add(Math.round(10 * ADV_DIFFS[this.diff].chips));   // defeat still pays a few chips
-    $('overT').textContent = win ? (st.boss ? 'BOSS DEFEATED!' : 'STAGE CLEAR!') : 'DEFEATED'; $('overT').textContent += ' · ' + ADV_DIFFS[this.diff].name;
+    $('overT').textContent = win ? (last ? 'VICTORY!' : st.boss ? 'BOSS SLAIN!' : 'STAGE CLEAR!') : 'DEFEATED';   // a win never says DEFEATED (it was read as the player's defeat) $('overT').textContent += ' · ' + ADV_DIFFS[this.diff].name;
     $('overT').style.color = win ? '#5be37a' : '#ff5a4d';
     $('overS').textContent = win ? (last ? `${M.name} conquered! · ${G.turnCount} turns` : `Next up: ${SL[this.si + 1].name}${SL[this.si + 1].boss ? ' (BOSS)' : ''} · ${G.turnCount} turns`) : ((st.boss ? `${st.bossName} was too strong. Gear up and try again.` : 'Your squad was wiped out.') + ' · +' + Math.round(10 * ADV_DIFFS[this.diff].chips) + ' chips');
     try { const xr = Profile.addXp(Math.round((win ? (st.boss ? 120 + this.mi * 30 : 30 + this.mi * 10) : 8) * ADV_DIFFS[this.diff].xp)); $('overS').textContent += Profile.xpText(xr); } catch (e) { }   // character XP: stage 30+, boss 120+ (more on later maps)

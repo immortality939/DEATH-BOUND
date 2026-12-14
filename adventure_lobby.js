@@ -434,6 +434,7 @@ const AdvLobbyUI = (() => {
 #coopdef{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;box-sizing:border-box;text-align:center;background:rgba(6,10,22,.9);color:#eef3ff;font-family:var(--body,sans-serif)}
 #coopdef h2{margin:0;font:400 clamp(28px,6vw,48px) var(--disp,sans-serif);color:#ff6d5e}
 #coopdef p{margin:0;font-size:16px;color:#cdd7ef}
+#coopdef.win h2{color:#5be37a}
 #coopload{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(6px,2vh,14px);padding:10px 14px;box-sizing:border-box;text-align:center;background-color:#07040f;background-image:var(--ldbg),radial-gradient(ellipse at 50% 30%,#3a1766 0%,#1a0b30 55%,#07040f 100%);background-position:center;background-size:100% 100%;background-repeat:no-repeat;text-shadow:0 2px 6px rgba(0,0,0,.85);color:#eef3ff;font-family:var(--body,sans-serif);touch-action:none;user-select:none;-webkit-user-select:none}
 #coopload h2{margin:0;font:400 clamp(20px,5vh,34px) var(--disp,sans-serif);color:#ffb23c;letter-spacing:.06em}
 #coopload .sub{font-size:clamp(11px,2.6vh,14px);color:#cdb8ee}
@@ -539,9 +540,16 @@ const AdvLobbyUI = (() => {
     try { orig.call(A); } finally { Loot.open = lo; }
     run.phase = 'loot'; drawRun();
   }
+  function finishAdventure() {   // the LAST stage is cleared and my loot is taken: the adventure is complete, nobody is waited for (players who are still flipping finish on their own)
+    const my = run; if (!my || my.ending) return;
+    try { C.live.call('adv/report', { stage: my.si, st: 'won', lp: my.lp }).catch(() => { }); } catch (e) { }   // tell the server I am done (in the background, the VICTORY screen does not wait for it)
+    leftId = my.id;   // if the server still lists me in this finished run (somebody is still flipping), the room never pulls me back into it
+    endRun('done');
+  }
   function lootDone() {
     if (!run) return;
     run.phase = 'wait'; run.st = 'won';
+    if (run.si + 1 >= run.total) return void finishAdventure();   // final stage: straight to the VICTORY screen, no "Waiting for your teammates"
     const t = (document.getElementById('overT') || {}).textContent || 'STAGE CLEAR!', sm = (document.getElementById('overS') || {}).textContent || '';
     run.wait = h('div', { id: 'coopwait' }, h('h2', null, t), h('p', null, sm), h('div', { class: 'mem' }), h('p', { class: 'wl' }, ''),
       h('button', { class: 'lv', onclick: () => { C.beep(); leaveRun(null); } }, 'Leave room'));
@@ -626,7 +634,7 @@ const AdvLobbyUI = (() => {
   }
   function evalRun() {
     if (!run || run.ending) return; const r = run.cur;
-    if (!r) return endRun('left', 'You were disconnected from the adventure.');   // I was dropped (no way back into a running adventure)
+    if (!r) return (run.phase === 'loot' || run.phase === 'wait' || run.st === 'won') && run.si + 1 >= run.total ? endRun('done') : endRun('left', 'You were disconnected from the adventure.');   // I was dropped (no way back into a running adventure). If I had already beaten the LAST stage it is a victory, never a defeat
     if (r.state === 'room' || !r.run || r.run.id !== run.id) return r.next ? endRun('between', 'Stage ' + (run.si + 1) + ' cleared! Get ready for stage ' + (r.next.stage + 1) + '.') : endRun('done');   // 'between' = back to the room with the next stage waiting; 'done' = the party finished the last stage
     if (run.phase === 'wait' && r.run.stage > run.si) startStage(r.run.stage);  // everybody cleared it: next stage, all together
   }
@@ -662,6 +670,12 @@ const AdvLobbyUI = (() => {
     };
     setTimeout(go, 1000);
   }
+  function showVictory(msg, cb) {   // the whole adventure is cleared (final boss beaten, loot taken)
+    const old = document.getElementById('coopdef'); if (old) old.remove();
+    const d = h('div', { id: 'coopdef', class: 'win' }, h('h2', null, 'VICTORY!'), h('p', null, msg), h('p', null, 'The adventure is complete.'),
+      h('button', { class: 'lv', onclick: () => { C.beep(); d.remove(); cb(); } }, 'Back to room'));
+    document.body.append(d);
+  }
   function showDefeat(msg, cb) {
     const old = document.getElementById('coopdef'); if (old) old.remove();
     const d = h('div', { id: 'coopdef' }, h('h2', null, 'DEFEATED'), h('p', null, msg), h('p', null, 'You cannot come back to this adventure.'),
@@ -671,13 +685,14 @@ const AdvLobbyUI = (() => {
   function endRun(kind, why) {
     try { $('bAgain').hidden = false; } catch (e) { }   // back to the room (or the lobby if I left)
     if (!run || run.ending) return; run.ending = true; if (kind === 'left') leftId = run.id;
+    const won = run.st === 'won' || run.phase === 'loot' || run.phase === 'wait', mapName = (() => { try { const M = mapOf(run.cur && run.cur.map); return M ? M.name : ''; } catch (e) { return ''; } })();
     clearInterval(run.tick); if (run.unsub) run.unsub(); clearWait(); hideLoad(); run.hud.remove();
     try { Coop.close(); } catch (e) { }
     run = null;
     try { Loot.cb = null; clearInterval(Loot.timer); if (Loot.el) Loot.el.hidden = true; } catch (e) { }
     try { $('over').hidden = true; $('hud').hidden = true; $('touch').hidden = true; G.mode = 'menu'; Adventure.active = false; } catch (e) { }
     if (kind === 'done' || kind === 'between') lostN = 0;
-    if (kind === 'done') { C.toast('Adventure complete! Back to your room.'); UI.show('title'); return; }
+    if (kind === 'done') { if (won) { showVictory((mapName ? mapName + ' conquered! ' : '') + 'You beat the final boss.', () => UI.show('title')); return; } C.toast('Adventure complete! Back to your room.'); UI.show('title'); return; }
     if (kind === 'between' || kind === 'lost') { C.toast(why); UI.show('title'); return; }
     if (why === null) { UI.show('title'); return; }
     showDefeat(why || 'You left the adventure.', () => UI.show('title'));   // 'Back to room' brings the player back to the room (or the Adventure lobby)
