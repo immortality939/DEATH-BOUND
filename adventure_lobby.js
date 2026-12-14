@@ -33,6 +33,28 @@ const AdvLobbyUI = (() => {
   const needOf = (M, d) => { try { return withDiff(d, () => Adventure.needPower(M)) | 0; } catch (e) { return 0; } };
   const teamPower = () => { const mm = (S.my && S.my.members) || []; return mm.length ? mm.reduce((t, m) => t + (amMember(m) ? myPower() : (m.power | 0)), 0) : myPower(); };   // TEAM POWER = the Power of everyone in the room added together
   const bossLine = (M, d) => { const bs = bossOf(M, d); if (!bs) return ''; try { return withDiff(d, () => 'Boss: ' + bs.bossName + '  |  ' + Math.round(eHp(bs) * COOP_HP_FULL).toLocaleString() + ' HP  |  ' + (bs.def || 0) + '% armor'); } catch (e) { return 'Boss: ' + (bs.bossName || ''); } };
+  function lootInfo(e) {   // tap an item -> picture, name, ALL stats and the description (kept outside the room screen, so a room refresh does not close it)
+    let img = '', nm = '', col = '#aab4cc', sub = '', stats = '', desc = '';
+    try {
+      if (e.stone) { const s = STONE_TYPES[e.stone - 1]; img = s.img; nm = s.n; col = s.col; sub = 'Upgrade stone'; stats = `<span class="pos">+${Math.round(s.mult * 100)}% success rate multiplier</span>`; desc = 'Used in the Forge to upgrade your gear.'; }
+      else if (e.scroll) { const m = matOf('support', 1); img = m.img; nm = m.name; col = m.col; sub = m.tag + ' · ' + m.line; desc = m.desc; }
+      else if (e.chips) { img = 'assets/chip.png'; nm = 'Chips'; col = '#ffd24a'; sub = 'Currency'; desc = 'Currency for the shop. Bigger piles on harder difficulties.'; }
+      else { const it = e.it, r = RARITY[it.rar]; img = it.img || ''; nm = it.name; col = r.color; sub = r.name + ' ' + it.type; desc = it.desc || ''; stats = Profile.statText(it.stats || {}); }
+    } catch (x) { }
+    const old = document.getElementById('advLootInfo'); if (old) old.remove();
+    const o = document.createElement('div'); o.id = 'advLootInfo';
+    o.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(10,5,0,.7);display:flex;align-items:center;justify-content:center;font-family:var(--body,sans-serif);color:#fff2da;user-select:none';
+    o.innerHTML = `<style>#advLootInfo .st span{display:block;font:700 15px/1.5 var(--body,sans-serif)}#advLootInfo .pos{color:#8fe0a0}#advLootInfo .neg{color:#ff9a8a}</style>
+      <div style="width:min(340px,90vw);max-height:92vh;overflow-y:auto;box-sizing:border-box;padding:14px 18px;text-align:center;background:#2a190b;border:3px solid ${col};border-radius:14px">
+      ${img ? `<img src="${img}" alt="" style="width:72px;height:72px;object-fit:contain">` : ''}
+      <div style="font:400 20px/1.2 var(--disp,sans-serif);color:${col}">${nm}</div>
+      <div style="font-size:13px;color:#ffe3b0;text-transform:capitalize;margin-bottom:8px">${sub}</div>
+      <div class="st">${stats}</div>
+      ${desc ? `<p style="font-size:13.5px;line-height:1.35;color:#ffe9c4;margin:8px 0">${desc}</p>` : ''}
+      <button type="button" style="margin-top:4px;padding:8px 30px;font:400 17px var(--disp,sans-serif);color:#1a0d02;background:#ffc15a;border:0;border-radius:10px">Close</button></div>`;
+    o.onclick = ev => { if (ev.target === o || ev.target.tagName === 'BUTTON') { C.beep(); o.remove(); } };
+    (el.parentNode || document.body).appendChild(o);
+  }
   function lootCell(e) {   // one loot picture (same data as the offline Adventure reward row)
     let img = '', nm = '', col = '#aab4cc';
     try {
@@ -42,7 +64,7 @@ const AdvLobbyUI = (() => {
       else { const it = e.it, r = RARITY[it.rar]; img = it.img || ''; nm = it.name; col = r.color; }
     } catch (x) { }
     const c = h('div', { class: 'lc', style: '--rc:' + col, title: nm }, img ? h('img', { src: img, alt: '', draggable: 'false' }) : null);
-    c.onclick = () => C.toast(nm); return c;
+    c.onclick = () => { C.beep(); lootInfo(e); }; return c;
   }
   const lootOf = (M, d) => { try { return withDiff(d, () => Adventure.dropList(M, true)); } catch (e) { return []; } };
   function banner(M, d, w, hh, extra, label) {   // map picture + boss portrait + stage count (used in the room and in the map picker)
