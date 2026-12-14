@@ -31,6 +31,7 @@ const AdvLobbyUI = (() => {
   const portraitOf = bs => { const k = bs && ((bs.sheet || '').match(/boss_(\w+?)_hold/) || [])[1]; return k ? 'assets/adventure/portrait/' + k + '.webp' : ''; };
   const myPower = () => { try { return Adventure.myPower() | 0; } catch (e) { return 0; } };
   const needOf = (M, d) => { try { return withDiff(d, () => Adventure.needPower(M)) | 0; } catch (e) { return 0; } };
+  const teamPower = () => { const mm = (S.my && S.my.members) || []; return mm.length ? mm.reduce((t, m) => t + (amMember(m) ? myPower() : (m.power | 0)), 0) : myPower(); };   // TEAM POWER = the Power of everyone in the room added together
   const bossLine = (M, d) => { const bs = bossOf(M, d); if (!bs) return ''; try { return withDiff(d, () => 'Boss: ' + bs.bossName + '  |  ' + Math.round(eHp(bs) * COOP_HP_FULL).toLocaleString() + ' HP  |  ' + (bs.def || 0) + '% armor'); } catch (e) { return 'Boss: ' + (bs.bossName || ''); } };
   function lootCell(e) {   // one loot picture (same data as the offline Adventure reward row)
     let img = '', nm = '', col = '#aab4cc';
@@ -313,8 +314,8 @@ const AdvLobbyUI = (() => {
       const lootBox = h('div', { class: 'abs ins', style: 'left:458px;top:194px;width:250px;height:146px;overflow:hidden' });
       st.append(lootBox, h('div', { class: 'abs hd', style: 'left:474px;top:202px' }, 'TAKE ITEMS'));
       const lg = h('div', { class: 'lg', style: 'left:468px;top:222px;width:230px;height:112px' }); for (const e of lootOf(M, d).slice(0, 40)) lg.append(lootCell(e)); st.append(lg);
-      const need = needOf(M, d), mp = myPower();
-      st.append(h('div', { class: 'note', style: 'left:458px;top:396px;width:250px;color:' + (mp >= need ? '#7dff7a' : mp >= need * .7 ? '#ffd34a' : '#ff9a8a') }, 'Power needed ' + need.toLocaleString() + '   |   Yours ' + mp.toLocaleString()));
+      const need = needOf(M, d), mp = teamPower();
+      st.append(h('div', { class: 'note', style: 'left:458px;top:396px;width:250px;color:' + (mp >= need ? '#7dff7a' : mp >= need * .7 ? '#ffd34a' : '#ff9a8a') }, 'Power needed ' + need.toLocaleString() + '   |   Team Power ' + mp.toLocaleString()));
     } else {
       st.append(h('div', { class: 'abs ins nomap', style: 'left:458px;top:64px;width:250px;height:276px' }, h('div', null, 'No adventure map yet'), h('small', null, host ? 'Tap the bar below to choose one.' : 'Waiting for the host to choose a map.')));
     }
@@ -361,7 +362,7 @@ const AdvLobbyUI = (() => {
     const stg = el.querySelector('.st');
     const draw = () => {
       if (pop) pop.remove();
-      const M = list[i], need = needOf(M, d), mp = myPower(), pc = mp >= need ? '#7dff7a' : mp >= need * .7 ? '#ffd34a' : '#ff9a8a';
+      const M = list[i], need = needOf(M, d), mp = teamPower(), pc = mp >= need ? '#7dff7a' : mp >= need * .7 ? '#ffd34a' : '#ff9a8a';
       const arrow = (t, fn) => h('div', { class: 'ab pkar', onclick: () => { C.beep(); fn(); } }, t);
       const dbtn = DIFFS.map((D, k) => h('div', { class: 'pkd' + (k === d ? ' on' : ''), style: `--dc:${D.c}`, onclick: () => { C.beep(); d = k; draw(); } }, D.n));
       const loot = h('div', { class: 'lg pkl' }); for (const e of lootOf(M, d).slice(0, 14)) loot.append(lootCell(e));
@@ -370,7 +371,7 @@ const AdvLobbyUI = (() => {
         h('div', { class: 'pkh' }, 'Select adventure map'),
         h('div', { class: 'pkrow' }, arrow('◀', () => { i = (i + list.length - 1) % list.length; draw(); }), banner(M, d, 330, 130), arrow('▶', () => { i = (i + 1) % list.length; draw(); })),
         dots, h('div', { class: 'pkn' }, M.name), h('p', { class: 'pkdesc' }, M.desc || ''),
-        h('p', { class: 'pkboss' }, bossLine(M, d)), h('p', { style: 'color:' + pc + ';font-weight:800' }, 'Power needed ' + need.toLocaleString() + '   |   Yours ' + mp.toLocaleString()),
+        h('p', { class: 'pkboss' }, bossLine(M, d)), h('p', { style: 'color:' + pc + ';font-weight:800' }, 'Power needed ' + need.toLocaleString() + '   |   Team Power ' + mp.toLocaleString()),
         h('div', { class: 'pkds' }, dbtn), loot,
         h('div', { class: 'pkbt' },
           h('div', { class: 'ab go sm2', onclick: async () => { C.beep(); pop.remove(); await act('config', { map: M.id, diff: d }); room(); } }, 'SELECT'),
