@@ -88,3 +88,10 @@ const MAP_SWAPS = [['ember', 'dunes'], ['marble', 'void']];
   { const A = BAL.dunes && BAL.dunes[2], R = BAL.ruins && BAL.ruins[2]; if (A && R && A[6] && R[5]) { const t = A[6]; A[6] = R[5]; R[5] = t; } }
   console.log('mapswap.js loaded - map order: ' + ADV_MAPS.map(m => m.id).join(', '));
 })();
+
+/* ===== TEMPORARY BOSS STRESS TEST: every map shows only its boss stages. Set BOSS_TEST = false (or put your original balance_server.js back) when you are done. ===== */
+const BOSS_TEST = true;
+if (BOSS_TEST && typeof Adventure !== 'undefined') {
+  const _all = Adventure.stagesOf;
+  Adventure.stagesOf = function (M, d) { return _all.call(this, M, d).filter(s => s.boss); };   // outermost, so the boss numbers above stay exactly the same
+}
