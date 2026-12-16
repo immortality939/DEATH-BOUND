@@ -717,6 +717,8 @@ const BOSS_LOOT = [
   const row = (mi, df) => BOSS_LOOT[Math.max(0, Math.min(2, df | 0))][Math.max(0, Math.min(BOSS_LOOT[0].length - 1, mi | 0))];
   const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
   const rollRar = w => { let r = Math.random() * w.reduce((a, b) => a + b, 0); for (let k = 0; k < 4; k++) { r -= w[k]; if (r < 0) return RAR[k]; } return RAR[w[1] ? 1 : 0]; };
+  // chance weight of stone level 1-5 on this map / difficulty (0 = cannot drop). Later maps drop higher levels; the last maps only Level 3, 4 and 5
+  const stoneWeights = (mi, df) => { const c = Math.min(5, 1.8 + mi * .5 + df * .8); return [1, 2, 3, 4, 5].map(t => Math.max(0, 1 - Math.abs(t - c) / 2.2)); };
   const weaponList = () => SHOP_WEAPON_ITEMS.filter(i => i.id !== 'w_titan_cannon' && i.id !== 'w_tempest_arc').concat(WEAPON_ITEMS);
 
   // one item of this rarity: better items of the rarity on later maps / harder difficulties, items you do not own come up more often, never the same item twice
@@ -757,8 +759,12 @@ const BOSS_LOOT = [
       if (it) { neckTaken.add(it.id); out.push({ it }); }
     }
     for (let k = 0; k < heals; k++) { const it = itemById(Math.random() * (W[1] + W[3]) < W[3] ? 'heal_divine' : 'heal_divine_rare'); if (it) out.push({ it }); }   // Divine Heal (legendary) or Azure Divine Heal (rare)
-    const used = new Set();
-    for (let k = 0; k < 3; k++) { const s = this.stoneCard(mi, true, df, used) || this.stoneCard(mi, true, df, null); s.n = rnd(sMin, sMax); out.push(s); }   // 3 stone cards
+    const sw = stoneWeights(mi, df);
+    for (let k = 0; k < 3; k++) {                                                            // 3 stone cards, each a DIFFERENT level
+      const sum = sw.reduce((a, b) => a + b, 0); if (!sum) break;
+      let r = Math.random() * sum, i = 0; while (i < 4 && (r -= sw[i]) >= 0) i++; while (!sw[i]) i--;
+      sw[i] = 0; out.push({ stone: i + 1, n: rnd(sMin, sMax) });
+    }
     if (this.scrollOn(mi, true) && cMax) out.push({ scroll: 1, n: rnd(cMin, cMax) });        // 1 Guardian Scroll card
     while (out.length < 30) out.push({ chips: this.chipVals(si, true, mi) });
     for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
@@ -785,8 +791,7 @@ const BOSS_LOOT = [
     if (t[9]) { if (t[3]) list.push(itemById('heal_divine')); if (t[1]) list.push(itemById('heal_divine_rare')); }
     const sc = it => it.type === 'weapon' ? ((it.stats && it.stats.dmg) || 0) * 9 : Loot.score(it);
     const out = list.filter(Boolean).sort((a, b) => Loot.rank[b.rar] - Loot.rank[a.rar] || sc(b) - sc(a)).map(it => ({ it }));
-    const c = 1 + mi * .5 + df * .8 + .8;
-    for (let s = 1; s <= 5; s++) if (Math.abs(s - Math.min(5, c)) < 1.6) out.push({ stone: s });
+    stoneWeights(mi, df).forEach((w, i) => { if (w) out.push({ stone: i + 1 }); });
     if (Loot.scrollOn(mi, true) && t[7]) out.push({ scroll: 1 });
     out.push({ chips: 1 });
     return out;

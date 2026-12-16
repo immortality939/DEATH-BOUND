@@ -42,6 +42,10 @@ function frontSVG_old(id) {
   const chest = `<path d="M28 68 Q50 80 72 68" stroke="${s.a}" stroke-width="3.5" fill="none" stroke-linecap="round"/><circle cx="50" cy="75" r="3" fill="${s.a}"/>`;
   return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${back}${legs}${body}${chest}${visor}${hands}</svg>`;
 }
+// ONLINE FAIR PLAY: each phone shows only its own player's ruler, weapon and items, also while a team mate or opponent is shooting
+function myTeamObj() { const i = window.POW_MY_TEAM ? window.POW_MY_TEAM() : -1; return (i >= 0 && G.teams && G.teams[i]) || null; }
+function viewTeam() { return myTeamObj() || curTeam(); }
+function othersTurn() { const m = myTeamObj(); return !!m && curTeam() !== m; }
 const UI = {
   paused: false, setup: store.get('setup', { teams: [{ cpu: false, robot: 0 }, { cpu: true, robot: 1 }, { cpu: true, robot: 2 }, { cpu: true, robot: 3 }], nT: 2, per: 3, diff: 1, theme: 'auto', map: 'random' }),
   touchOn: false, hudT: 0, lastSig: '',
@@ -138,33 +142,34 @@ const UI = {
   meterBuilt: false,
   meter() {
     const p = $('pwr'); if (!this.meterBuilt) { this.meterBuilt = true; let h = ''; for (let i = 0; i <= 20; i++) { const x = i * 5, lx = x, big = i % 2 === 0; h += `<span class="tk${big ? ' big' : ''}" style="left:${lx}%"></span>`; if (x % 25 === 0) h += `<span class="tn" style="left:${lx}%">${x}</span>`; } p.insertAdjacentHTML('beforeend', h); this.mk = p.querySelector('.mk'); this.rd = p.querySelector('.rd'); this.fill = p.querySelector('.bar i'); this.last = p.querySelector('.last'); this.lm = p.querySelector('.lm'); this.lt = p.querySelector('.lt'); }
-    const t = curTeam(), wd = t && WEAPONS[t.sel], show = G.mode === 'play' && G.phase === 'aim' && wd && (wd.charge || G.flyMode) && !t.cpu;
-    p.classList.toggle('on', !!G.charging); p.classList.toggle('faint', !G.charging && !!show);
-    const v = G.charging ? G.charge : 0; this.fill.style.width = (v / POW_MAX * 100) + '%'; this.mk.style.left = (v / POW_MAX * 100) + '%'; this.rd.textContent = Math.round(v / POW_MAX * 100);
+    const other = othersTurn(), t = viewTeam(), fly = !other && G.flyMode, charging = !other && G.charging, wd = t && WEAPONS[t.sel], show = G.mode === 'play' && G.phase === 'aim' && wd && (wd.charge || fly) && !t.cpu;   // somebody else's turn: MY ruler stays empty
+    p.classList.toggle('on', !!charging); p.classList.toggle('faint', !charging && !!show);
+    const v = charging ? G.charge : 0; this.fill.style.width = (v / POW_MAX * 100) + '%'; this.mk.style.left = (v / POW_MAX * 100) + '%'; this.rd.textContent = Math.round(v / POW_MAX * 100);
     // blurry red zone 0 -> where the last shot stopped, so the player knows if this shot will reach the same strength
-    const aw = G.activeWorm, lpv = aw ? (G.flyMode ? aw.lastFlyPow : aw.lastPow) : 0, lp = t && !t.cpu && aw && lpv > 0 && wd && (wd.charge || G.flyMode) ? Math.round(lpv / POW_MAX * 100) : 0, sh = (show || G.charging) && lp > 0;
+    const aw = other ? G.worms.find(m => m.team === t.idx) : G.activeWorm, lpv = aw ? (fly ? aw.lastFlyPow : aw.lastPow) : 0, lp = t && !t.cpu && aw && lpv > 0 && wd && (wd.charge || fly) ? Math.round(lpv / POW_MAX * 100) : 0, sh = (show || charging) && lp > 0;
     this.last.style.width = sh ? lp + '%' : '0'; this.lm.style.display = this.lt.style.display = sh ? 'block' : 'none';
     if (sh) { this.lm.style.left = this.lt.style.left = lp + '%'; this.lt.textContent = lp; }
   },
   hud() {
-    const t = curTeam(), w = G.activeWorm; if (!t) return;
-    const sig = G.teams.map(x => teamHP(x.idx)).join(',') + '|' + G.cur + '|' + t.sel + '|' + (t.ammo[WEAPONS[t.sel].id]) + '|' + (healWd() ? t.ammo[healWd().id] : 0) + '|' + (t.pots || []).map(p => p ? p.left : '-').join('.') + '|' + (G.potUsed | 0) + '|' + (t.cpu ? 1 : 0) + '|' + (G.flyMode ? 1 : 0);
+    if (!curTeam()) return;
+    const other = othersTurn(), t = viewTeam(), w = G.activeWorm, fly = !other && !!G.flyMode, used = other ? 0 : G.potUsed | 0;   // weapon, items, heal and Fly buttons are always MY own in online fights
+    const sig = G.teams.map(x => teamHP(x.idx)).join(',') + '|' + G.cur + '|' + t.sel + '|' + (t.ammo[WEAPONS[t.sel].id]) + '|' + (healWd() ? t.ammo[healWd().id] : 0) + '|' + (t.pots || []).map(p => p ? p.left : '-').join('.') + '|' + used + '|' + (t.cpu ? 1 : 0) + '|' + (fly ? 1 : 0) + '|' + t.idx + '|' + (other ? 1 : 0);
     if (sig !== this.lastSig) {
       this.lastSig = sig; const box = $('teams'); box.innerHTML = '';
       // Arena: every player is his own team, but the top bar shows ONE chip per SIDE (Red / Blue) with the health of all its players together
       const chips = G.teams.some(x => x.side != null) ? [...new Set(G.teams.map(x => x.side))].map(sd => { const ms = G.teams.filter(x => x.side === sd); return { name: (G.sideNames && G.sideNames[sd]) || ms[0].name, color: ms[0].color, cpu: false, ids: ms.map(x => x.idx), act: ms.some(x => x.idx === G.cur) }; }) : G.teams.map(x => ({ name: x.name, color: x.color, cpu: x.cpu, ids: [x.idx], act: x.idx === G.cur }));
       chips.forEach(x => { const hp = x.ids.reduce((a, i) => a + teamHP(i), 0), mx = G.worms.reduce((a, m) => a + (x.ids.includes(m.team) ? m.maxHp : 0), 0) || 1, d = document.createElement('div'); d.className = 'tchip' + (x.act ? ' act' : '') + (hp <= 0 ? ' out' : ''); d.style.setProperty('--tc', x.color); d.innerHTML = `<span class="nmx">${x.name}${x.cpu ? ' · CPU' : ''}</span><span class="hpb"><i style="width:${hp / mx * 100}%"></i></span>`; box.appendChild(d); });
       const hw = healWd(), hb = $('hbtn'), hasHeal = !!(hw && !t.cpu && t.ammo[hw.id] > 0), healOn = hasHeal && WEAPONS[t.sel] === hw;
-      hb.hidden = !hasHeal; hb.classList.toggle('on', healOn && !G.flyMode); $('wbtn').classList.toggle('on', hasHeal && !healOn && !G.flyMode);
-      { const fb = $('fbtn'); fb.hidden = !(!t.cpu && !G.swarm && (!FLY_ADVENTURE_ONLY || G.adv) && !!(t.bonus && t.bonus.wing)); fb.classList.toggle('on', !!G.flyMode); }   // Fly button (right of Divine Heal): only shown when Wings are worn (no Wings = no Fly button)
+      hb.hidden = !hasHeal; hb.classList.toggle('on', healOn && !fly); $('wbtn').classList.toggle('on', hasHeal && !healOn && !fly);
+      { const fb = $('fbtn'); fb.hidden = !(!t.cpu && !G.swarm && (!FLY_ADVENTURE_ONLY || G.adv) && !!(t.bonus && t.bonus.wing)); fb.classList.toggle('on', !!fly); }   // Fly button (right of Divine Heal): only shown when Wings are worn (no Wings = no Fly button)
       if (hasHeal) $('hammo').textContent = '+' + ((t.bonus && t.bonus.heal) || hw.proj.heal) + ' HP' + (t.ammo[hw.id] === Infinity ? '' : ' · ' + t.ammo[hw.id] + ' left');
-      [0, 1].forEach(i => { const b = $('pb' + (i + 1)), p = t.pots && t.pots[i]; b.hidden = !!t.cpu; if (t.cpu) return; b.classList.toggle('empty', !p); b.classList.toggle('dis', !!p && (p.left <= 0 || (G.potUsed | 0) >= POTION_PER_TURN || !potionNeeded(t.idx, i))); b.title = p ? p.name + ': heals ' + Math.round(p.pct * 100) + '% of max health' + (p.kind === 'team' ? ' (whole team)' : '') : ''; b.innerHTML = p ? `<img src="${p.img}" alt="" draggable="false"><b>x${p.left}</b><small>${p.name}</small>` : '<small>Item</small>'; });   // the two clickable item boxes (Heal / Team Heal)
+      [0, 1].forEach(i => { const b = $('pb' + (i + 1)), p = t.pots && t.pots[i]; b.hidden = !!t.cpu; if (t.cpu) return; b.classList.toggle('empty', !p); b.classList.toggle('dis', !!p && (p.left <= 0 || used >= POTION_PER_TURN || !potionNeeded(t.idx, i))); b.title = p ? p.name + ': heals ' + Math.round(p.pct * 100) + '% of max health' + (p.kind === 'team' ? ' (whole team)' : '') : ''; b.innerHTML = p ? `<img src="${p.img}" alt="" draggable="false"><b>x${p.left}</b><small>${p.name}</small>` : '<small>Item</small>'; });   // the two clickable item boxes (Heal / Team Heal)
       const wd = WEAPONS[mainSel(t)]; $('wimg').src = 'assets/' + wpath(wd.id, (wd.sig || wd.shop) ? teamWTier(t) : 0); $('wname').textContent = wd.name; const am = t.ammo[wd.id]; $('wammo').textContent = am === Infinity ? 'unlimited' : am + ' left';
     }
-    { const pb = $('bPass'); if (pb) pb.style.visibility = (G.mode === 'play' && G.phase === 'aim' && !G.swarm && !UI.paused && curTeam() && !curTeam().cpu && !G.charging) ? 'visible' : 'hidden'; }   // PASS shows only on a human's aiming turn
+    { const pb = $('bPass'); if (pb) pb.style.visibility = (G.mode === 'play' && G.phase === 'aim' && !G.swarm && !UI.paused && curTeam() && !curTeam().cpu && !G.charging && !other) ? 'visible' : 'hidden'; }   // PASS shows only on a human's aiming turn
     const sec = Math.max(0, Math.ceil(G.timer / 60)), tm = $('timer'); tm.textContent = G.phase === 'aim' || G.phase === 'retreat' ? sec : '--'; tm.className = G.phase === 'retreat' ? 'ret' : (G.phase === 'aim' && sec <= 5 ? 'warn' : '');
     const wf = $('windfill'), wv = G.wind; wf.style.left = wv < 0 ? (50 + wv * 50) + '%' : '50%'; wf.style.width = Math.abs(wv) * 50 + '%'; $('windtxt').textContent = (wv < 0 ? '◀ ' : '') + Math.round(Math.abs(wv) * 10) + (wv >= 0 ? ' ▶' : '');
-    $('wbtn').style.opacity = this.canPick() ? 1 : .55;
+    $('wbtn').style.opacity = this.canPick() && !other ? 1 : .55;
     if (G.banner && G.banner.t === 1) { const b = $('banner'); b.textContent = G.banner.text; b.style.color = G.banner.color; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
   },
 };

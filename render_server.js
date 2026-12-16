@@ -389,7 +389,7 @@ function renderGame(ctx, W, H) {
   if (typeof BOSS3 !== 'undefined') BOSS3.draw(ctx);   // lightning / thunder / floor flames of the HEROIC third bosses
   for (const p of G.parts) { if (outV(p.x, p.y, 80)) continue; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = Math.min(1, (p.life - p.t) / 15); ctx.fillStyle = Array.isArray(p.col) ? `rgb(${p.col[0]},${p.col[1]},${p.col[2]})` : p.col; ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size); ctx.restore(); }
   // teleport target preview (world space, inside the camera transform)
-  if (G.teleHover && G.mode === 'play' && G.phase === 'aim' && curWeapon().type === 'teleport') {
+  if (G.teleHover && !othersTurn() && G.mode === 'play' && G.phase === 'aim' && curWeapon().type === 'teleport') {
     const h = G.teleHover, w = G.activeWorm; ctx.save(); ctx.globalAlpha = .5 + Math.sin(t / 6) * .15;
     if (h.spot) { const ox = w.x, oy = w.y; w.x = h.spot[0]; w.y = h.spot[1]; drawWorm(ctx, w, false, t); w.x = ox; w.y = oy; }
     ctx.globalAlpha = 1; ctx.strokeStyle = h.spot ? '#d9a5ff' : '#ff7a6a'; ctx.lineWidth = 2.5; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.arc(h.x, h.y, 16, 0, 6.283); ctx.stroke();
@@ -399,7 +399,7 @@ function renderGame(ctx, W, H) {
   // (the old crosshair circle and green power dots are gone: the red dotted line in the dome shows the shot)
   const w = G.activeWorm;
   // angle dome (DDTank style): a HALF dome in front of the robot. The red dotted line starts at the weapon's muzzle (where the shot really leaves) and stops exactly on the dome edge. The degrees sit just outside it.
-  if (w && G.mode === 'play' && G.phase === 'aim' && w.state === 'ground' && w.frozen <= 0 && !curTeam().cpu) {
+  if (w && G.mode === 'play' && G.phase === 'aim' && w.state === 'ground' && w.frozen <= 0 && !curTeam().cpu && !othersTurn()) {
     const [bx, by] = bodyCenter(w), [mx, my] = muzzleWorld(w, curWeapon()), d = aimDir(w), deg = Math.round(w.aim), R = 92 * Math.max(1, Math.min(1.8, w.sc || 1)), fc = w.face, txt = (deg > 0 ? '+' : '') + deg + '°';
     const th = a => Math.atan2(-Math.sin(a * D2R), fc * Math.cos(a * D2R));   // aim angle (degrees, 0 = straight ahead, + = up) -> canvas angle
     const a0 = th(-88), a1 = th(88), ccw = fc > 0;   // the forward half of the circle, from straight down to straight up

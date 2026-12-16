@@ -49,6 +49,6 @@ function mythHealImg(team, wi) {
 }
 document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '#hbtn.myth.on{border-color:#7dff8a;box-shadow:0 0 0 2px #7dff8a,0 0 14px rgba(90,255,110,.6)}' }));
 setInterval(() => {   // Heal button glows green while the Mythical Divine Heal is worn (its picture is set in bluedivine.js)
-  try { if (typeof G === 'undefined' || !G.teams) return; const t = G.teams[G.cur], hb = document.getElementById('hbtn'); if (hb) hb.classList.toggle('myth', !!(t && t.bonus && t.bonus.hid === MYTH_HEAL_ID)); } catch (e) { }
+  try { if (typeof G === 'undefined' || !G.teams) return; const t = viewTeam(), hb = document.getElementById('hbtn'); if (hb) hb.classList.toggle('myth', !!(t && t.bonus && t.bonus.hid === MYTH_HEAL_ID)); } catch (e) { }
 }, 400);
 console.log('mythdivine.js loaded - Mythical Divine Heal (Coin Shop, mythical items)');
