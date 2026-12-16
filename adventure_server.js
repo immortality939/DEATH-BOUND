@@ -251,7 +251,7 @@ const CMINIONS = {
   tombking: { name: "Tomb Imp", hpMul: 2.2, sc: 0.95, fly: false, sheet: 'adventure/minion_tombking_hold.webp', death: 'adventure/minion_tombking_death.webp', act: null, anchors: [{"n":[305.3,211.5],"f":[331.5,192.3]},{"n":[305.3,205.7],"f":[331.5,191.7]},{"n":[305.3,203.3],"f":[331.5,191.5]},{"n":[305.3,205.7],"f":[331.5,191.7]},{"n":[305.3,211.5],"f":[331.5,192.3]},{"n":[305.3,211.5],"f":[331.5,187.1]},{"n":[305.3,211.5],"f":[331.5,184.9]},{"n":[305.3,211.5],"f":[331.5,187.1]},{"n":[305.3,211.5],"f":[331.5,192.3]}],
     mw: { id: 'MC6_Tomb_Smash', art: 'M0_Blank', name: 'Tomb Smash', desc: 'Smashes with bony hands', ammo: Infinity, type: 'melee', range: 64, dmg: 19, knock: 4, fx: 'spark_hit', snd: 'axe', carve: 0, minion: true, lunge: true } },
   zenithmino: { name: "Gilded Calf", hpMul: 2.4, sc: 0.95, fly: false, sheet: 'adventure/minion_zenithmino_hold.webp', death: 'adventure/minion_zenithmino_death.webp', act: null, anchors: [{"n":[292.3,229.7],"f":[328.0,211.2]},{"n":[292.3,223.1],"f":[328.0,210.0]},{"n":[292.3,220.4],"f":[328.0,209.5]},{"n":[292.3,223.1],"f":[328.0,210.0]},{"n":[292.3,229.7],"f":[328.0,211.2]},{"n":[292.3,229.1],"f":[328.0,205.2]},{"n":[292.3,228.9],"f":[328.0,202.7]},{"n":[292.3,229.1],"f":[328.0,205.2]},{"n":[292.3,229.7],"f":[328.0,211.2]}],
-    mw: { id: 'MC7_Gold_Smash', art: 'M0_Blank', name: 'Gold Smash', desc: 'Smashes with both hands', ammo: Infinity, type: 'melee', range: 66, dmg: 19, knock: 7, fx: 'explosion_small', snd: 'axe', carve: 0, minion: true, lunge: true } },
+    mw: { id: 'MC7_Gold_Smash', art: 'M0_Blank', name: 'Gold Smash', desc: 'Smashes with both hands', ammo: Infinity, type: 'melee', range: 66, dmg: 24, knock: 7, fx: 'explosion_small', snd: 'axe', carve: 0, minion: true, lunge: true } },
   voiddrake: { name: "Void Whelp", hpMul: 2.0, sc: 0.95, fly: true, sheet: 'adventure/minion_voiddrake_hold.webp', death: 'adventure/minion_voiddrake_death.webp', act: 'adventure/minion_voiddrake_act.webp', anchors: [{"n":[394.5,183.3],"f":[394.5,183.3]},{"n":[394.5,180.1],"f":[394.5,180.1]},{"n":[394.5,178.8],"f":[394.5,178.8]},{"n":[394.5,180.1],"f":[394.5,180.1]},{"n":[394.5,183.3],"f":[394.5,183.3]},{"n":[394.5,180.1],"f":[394.5,180.1]},{"n":[394.5,178.8],"f":[394.5,178.8]},{"n":[394.5,180.1],"f":[394.5,180.1]},{"n":[394.5,183.3],"f":[394.5,183.3]}],
     mw: { id: 'MC10_Void_Spit', art: 'M0_Blank', name: 'Void Spit', desc: 'Flies and spits fire', ammo: Infinity, type: 'melee', range: 0, dmg: 15, knock: 0, fx: 'spark_hit', snd: 'slash', carve: 0, minion: true, fly: true, proj: { spr: 'cimg:proj/C10_Void_Breath_proj.png', ss: .55, speed: 8.5, g: .02, wind: 0, glow: '#d65aff', add: true, dmg: 15, blast: 32, hit: 'plasma_hit', hs: .7, snd: 'mp3_dd_fire', knock: 3, trail: true, life: 700, homing: true, homeRange: 160 } } },
 };
@@ -692,3 +692,108 @@ const Loot = {
 `; document.head.appendChild(css);
   $('bAdv').onclick = () => { goLandscape(); Snd.init(); Snd.play('beep'); Adventure.open(); };
 })();
+
+/* ===== BOSS 30-CARD LOOT TABLE (Adventure boss boards only; stage boards are unchanged) =====
+   One row per map, in map order (1 Canyon ... 11 Quarry). Edit the numbers to rebalance.
+   Each row: [Common %, Rare %, Epic %, Legendary %, stones per card (min, max), scrolls per card (min, max),
+              necklace cards, Divine Heal cards, guaranteed legendary gear cards]
+   Mythical items never drop. */
+const BOSS_LOOT = [
+  [ // NORMAL
+    [87,12,1,0,  1,1, 0,0, 1,0,0], [77,21,2,0,  1,1, 0,0, 1,0,0], [67,30,3,0,  1,2, 0,0, 1,0,0], [57,37,6,0,  1,2, 1,1, 1,0,0],
+    [46,42,11,1, 1,3, 1,2, 1,1,0], [35,47,16,2, 1,3, 1,2, 2,1,0], [27,48,22,3, 2,3, 1,2, 2,1,0], [20,46,29,5, 2,3, 1,3, 2,1,0],
+    [13,44,36,7, 2,3, 1,3, 2,1,0], [8,40,40,12, 2,4, 1,3, 2,2,0], [5,33,42,20, 2,4, 2,3, 3,2,1]],
+  [ // HARD
+    [72,25,3,0,  1,2, 0,0, 1,0,0], [62,34,4,0,  1,2, 0,0, 1,0,0], [51,39,9,1,  1,3, 0,0, 1,1,0], [41,45,13,1, 1,3, 1,2, 2,1,0],
+    [30,50,18,2, 2,3, 1,2, 2,1,0], [23,48,25,4, 2,3, 1,3, 2,1,0], [17,44,33,6, 2,3, 1,3, 2,1,0], [10,42,40,8, 2,4, 1,3, 2,2,0],
+    [6,37,41,16, 2,4, 2,3, 2,2,1], [3,31,42,24, 3,5, 2,3, 3,2,1], [1,22,37,40, 3,5, 2,3, 3,2,2]],
+  [ // HEROIC
+    [57,37,6,0,  1,2, 0,0, 1,0,0], [46,42,11,1, 1,3, 0,0, 1,1,0], [35,47,16,2, 1,3, 0,0, 2,1,0], [27,48,22,3, 2,3, 1,2, 2,1,0],
+    [20,46,29,5, 2,3, 1,3, 2,1,0], [13,44,36,7, 2,3, 1,3, 2,1,0], [8,40,40,12, 2,4, 1,3, 2,2,0], [5,33,42,20, 2,4, 2,3, 3,2,1],
+    [2,26,40,32, 3,5, 2,3, 3,2,2], [1,16,31,52, 4,5, 3,3, 3,3,3], [0,5,20,75,  4,5, 3,3, 3,3,3]],
+];
+{
+  const RAR = ['common', 'rare', 'epic', 'legendary'];
+  const row = (mi, df) => BOSS_LOOT[Math.max(0, Math.min(2, df | 0))][Math.max(0, Math.min(BOSS_LOOT[0].length - 1, mi | 0))];
+  const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const rollRar = w => { let r = Math.random() * w.reduce((a, b) => a + b, 0); for (let k = 0; k < 4; k++) { r -= w[k]; if (r < 0) return RAR[k]; } return RAR[w[1] ? 1 : 0]; };
+  const weaponList = () => SHOP_WEAPON_ITEMS.filter(i => i.id !== 'w_titan_cannon' && i.id !== 'w_tempest_arc').concat(WEAPON_ITEMS);
+
+  // one item of this rarity: better items of the rarity on later maps / harder difficulties, items you do not own come up more often, never the same item twice
+  function pickItem(list, rar, lv, own, taken) {
+    const sc = it => it.type === 'weapon' ? ((it.stats && it.stats.dmg) || 0) : it.type === 'glove' ? Loot.gloveScore(it) : Loot.score(it);
+    const all = list.filter(i => i.rar === rar).sort((a, b) => sc(a) - sc(b));
+    const q = Math.max(0, Math.min(1, (lv - Loot.RAR_SPAN[rar][0]) / (Loot.RAR_SPAN[rar][1] - Loot.RAR_SPAN[rar][0])));
+    let L = all.map((it, k) => ({ it, g: Math.exp(-Math.pow(((all.length > 1 ? k / (all.length - 1) : .5) - q) / .4, 2)) })).filter(c => !taken.has(c.it.id));
+    if (L.some(c => c.g >= .25)) L = L.filter(c => c.g >= .25);
+    if (!L.length) return null;
+    const wt = c => (c.g + .001) * (own.has(c.it.id) ? .25 : 1.6);
+    let r = Math.random() * L.reduce((a, c) => a + wt(c), 0);
+    for (const c of L) { r -= wt(c); if (r <= 0) return c.it; }
+    return L[L.length - 1].it;
+  }
+
+  const stageRoll = Loot.roll;
+  Loot.roll = function (si, boss) {
+    if (!boss) return stageRoll.call(this, si, boss);
+    const mi = Adventure.mi | 0, df = Adventure.diff | 0, t = row(mi, df), W = t.slice(0, 4);
+    const [, , , , sMin, sMax, cMin, cMax, necks, heals, sure] = t;
+    const lv = this.lvOf(mi, df, true), own = new Set((Profile.data || Profile.load()).owned.map(baseId));
+    const out = [], taken = new Set(), legend = new Set();   // legend = categories that already have their one legendary card
+    const add = it => { out.push({ it }); taken.add(it.id); if (it.rar === 'legendary') legend.add(it.type); };
+    // a card from a list of equipment: a second legendary of the same category is never put on the board (it becomes Epic)
+    const equip = (list, rar) => {
+      rar = rar || rollRar(W);
+      if (rar === 'legendary') { const open = list.filter(i => !legend.has(i.type)); const it = pickItem(open, rar, lv, own, taken); if (it) return add(it); rar = 'epic'; }
+      const it = pickItem(list, rar, lv, own, taken) || pickItem(list, 'rare', lv, own, taken); if (it) add(it);
+    };
+    for (let k = 0; k < 6; k++) equip(ITEMS, k < sure ? 'legendary' : null);                 // 6 gear cards (helmet / ring / armor / shoes)
+    for (let k = 0; k < 2; k++) equip(weaponList());                                         // 2 weapons
+    for (let k = 0; k < 2; k++) equip(GLOVE_ITEMS);                                          // 2 gloves
+    if (this.scrollOn(mi, true)) equip(WING_ITEMS);                                          // 1 wings (Dunes and later)
+    const neckTaken = new Set();
+    for (let k = 0; k < necks; k++) {                                                        // necklaces: different ones; if the rolled rarity is used up, the next best free one
+      let it = null; for (const r of [rollRar(W), 'epic', 'rare', 'legendary', 'common']) { it = pickItem(NECK_ITEMS, r, lv, own, neckTaken); if (it) break; }
+      if (it) { neckTaken.add(it.id); out.push({ it }); }
+    }
+    for (let k = 0; k < heals; k++) { const it = itemById(Math.random() * (W[1] + W[3]) < W[3] ? 'heal_divine' : 'heal_divine_rare'); if (it) out.push({ it }); }   // Divine Heal (legendary) or Azure Divine Heal (rare)
+    const used = new Set();
+    for (let k = 0; k < 3; k++) { const s = this.stoneCard(mi, true, df, used) || this.stoneCard(mi, true, df, null); s.n = rnd(sMin, sMax); out.push(s); }   // 3 stone cards
+    if (this.scrollOn(mi, true) && cMax) out.push({ scroll: 1, n: rnd(cMin, cMax) });        // 1 Guardian Scroll card
+    while (out.length < 30) out.push({ chips: this.chipVals(si, true, mi) });
+    for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+    return out;
+  };
+
+  // map screen: the boss drop list and the odds line follow the same table
+  const stageList = Adventure.dropList, stageOdds = Adventure.oddsText;
+  Adventure.dropList = function (M, boss) {
+    if (!boss) return stageList.call(this, M, boss);
+    const mi = ADV_MAPS.indexOf(M), df = this.diff | 0, t = row(mi, df), lv = Loot.lvOf(mi, df, true), none = new Set(), list = [];
+    const groups = [ITEMS, weaponList(), GLOVE_ITEMS]; if (Loot.scrollOn(mi, true)) groups.push(WING_ITEMS);
+    if (t[8]) groups.push(NECK_ITEMS);
+    RAR.forEach((r, k) => {
+      if (!t[k]) return;
+      groups.forEach(g => {
+        const all = g.filter(i => i.rar === r); if (!all.length) return;
+        const sc = it => it.type === 'weapon' ? ((it.stats && it.stats.dmg) || 0) : it.type === 'glove' ? Loot.gloveScore(it) : Loot.score(it);
+        const s = all.slice().sort((a, b) => sc(a) - sc(b)), q = Math.max(0, Math.min(1, (lv - Loot.RAR_SPAN[r][0]) / (Loot.RAR_SPAN[r][1] - Loot.RAR_SPAN[r][0])));
+        let L = s.filter((it, i) => g === NECK_ITEMS || g === WING_ITEMS || Math.exp(-Math.pow(((s.length > 1 ? i / (s.length - 1) : .5) - q) / .4, 2)) >= .25);
+        list.push(...(L.length ? L : s));
+      });
+    });
+    if (t[9]) { if (t[3]) list.push(itemById('heal_divine')); if (t[1]) list.push(itemById('heal_divine_rare')); }
+    const sc = it => it.type === 'weapon' ? ((it.stats && it.stats.dmg) || 0) * 9 : Loot.score(it);
+    const out = list.filter(Boolean).sort((a, b) => Loot.rank[b.rar] - Loot.rank[a.rar] || sc(b) - sc(a)).map(it => ({ it }));
+    const c = 1 + mi * .5 + df * .8 + .8;
+    for (let s = 1; s <= 5; s++) if (Math.abs(s - Math.min(5, c)) < 1.6) out.push({ stone: s });
+    if (Loot.scrollOn(mi, true) && t[7]) out.push({ scroll: 1 });
+    out.push({ chips: 1 });
+    return out;
+  };
+  Adventure.oddsText = function (M, boss) {
+    if (!boss) return stageOdds.call(this, M, boss);
+    const t = row(ADV_MAPS.indexOf(M), this.diff | 0);
+    return RAR.map((r, k) => t[k] ? RARITY[r].name + ' ' + t[k] + '%' : '').filter(Boolean).join(' · ');
+  };
+}

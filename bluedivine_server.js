@@ -43,18 +43,4 @@ setInterval(() => {
   try { const im = document.getElementById('himg'); if (!im || typeof G === 'undefined' || !G.teams) return; const t = G.teams[G.cur], blue = !!(t && t.bonus && t.bonus.hid === RARE_HEAL_ID), myth = !!(t && t.bonus && t.bonus.hid === 'heal_divine_myth'), want = myth ? 'assets/items/heal_divine_myth.png' : blue ? 'assets/items/heal_divine_rare.png' : 'assets/items/heal_divine.png'; if (!im.src.endsWith(want)) im.src = want; const hb = document.getElementById('hbtn'); if (hb) hb.classList.toggle('azure', blue); } catch (e) { }
 }, 400);
 
-// ---------- BOSS LOOT: one rare Divine Heal card on every boss board (replaces one chips card, positions stay random) ----------
-{
-  const _roll = Loot.roll;
-  Loot.roll = function (si, boss) {
-    const out = _roll.call(this, si, boss); if (!boss) return out;
-    const rare = itemById(RARE_HEAL_ID); if (!rare || out.some(c => c.it && c.it.id === RARE_HEAL_ID)) return out;
-    const spots = []; out.forEach((c, i) => { if (c.chips) spots.push(i); }); const k = spots.length ? spots[Math.floor(Math.random() * spots.length)] : Math.floor(Math.random() * out.length);
-    out[k] = { it: rare }; return out;
-  };
-  const _dl = Adventure.dropList;
-  Adventure.dropList = function (M, boss) {
-    const out = _dl.call(this, M, boss); if (boss) { const rare = itemById(RARE_HEAL_ID), i = out.findIndex(e => e.chips); if (rare) out.splice(i < 0 ? out.length : i, 0, { it: rare }); } return out;
-  };
-}
 console.log('bluedivine.js loaded - rare light-blue Divine Heal');
