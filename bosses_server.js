@@ -4673,15 +4673,3 @@ setInterval(() => {   // Heal button glows green while the Mythical Divine Heal 
 }, 400);
 console.log('mythdivine.js loaded - Mythical Divine Heal (Coin Shop, mythical items)');
 ;
-
-
-/* ======================================================================== */
-/* ===== BOSS TEST MODE (temporary) ===== */
-/* ======================================================================== */
-// TEST: every Adventure map (NORMAL / HARD / HEROIC) has ONLY its last stage = the last boss. To get ALL the stages back: change true to false (or delete this block) and upload the file again.
-const TEST_ONLY_LAST_STAGE = true;
-if (TEST_ONLY_LAST_STAGE) {
-  const _soTest = Adventure.stagesOf;
-  Adventure.stagesOf = function (M, d) { const L = _soTest.call(this, M, d); return L && L.length > 1 ? L.slice(-1) : L; };
-  console.log('TEST MODE: Adventure has only the last stage (boss) of every map');
-}
