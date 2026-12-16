@@ -541,15 +541,15 @@ function startTurn() {
   { const ct = G.teams[w.team]; if (ct && WEAPONS[ct.sel] && WEAPONS[ct.sel].heal) { const pv = ct.prevSel; ct.sel = (pv != null && WEAPONS[pv] && !WEAPONS[pv].heal && ct.ammo[WEAPONS[pv].id] > 0) ? pv : Math.max(0, WEAPONS.findIndex(x => !x.heal && ct.ammo[x.id] > 0)); } }   // every new turn starts with your normal weapon, not the Divine Heal
   G.cam.free = false; G.activeWorm = w; G.turnCount++; G.firedThisTurn = false; G.potUsed = 0; G.flyMode = false; G.charge = 0; G.charging = false; G.burst = null; G.volley = null; G.flameT = 0;
   G.wind = clamp(G.wind + rnd(-.55, .55), -1, 1); if (G.turnCount <= 1) G.wind = rnd(-.6, .6);
-  if (!G.swarm && w.frozen > 0) { w.frozen--; showBanner(w.name + ' is frozen!', t.color); G.phase = 'retreat'; G.timer = 90; G.firedThisTurn = true; Snd.play('freeze'); return; }
+  if (!G.swarm && w.frozen > 0) { w.frozen--; showBanner(w.name + ' is frozen!', t.color, true); G.phase = 'retreat'; G.timer = 90; G.firedThisTurn = true; Snd.play('freeze'); return; }
   if (!t.cpu && WEAPONS[t.sel] && t.ammo[WEAPONS[t.sel].id] <= 0) t.sel = Math.max(0, WEAPONS.findIndex(x => t.ammo[x.id] > 0));
   if (G.turnCount > 2 && G.turnCount % 3 === 0 && Math.random() < .85) dropCrate();
   G.phase = 'aim'; G.timer = (G.swarm ? SWARM_TIME : TURN_TIME) * 60; Snd.play('turn');
-  showBanner(G.swarm ? t.name + ' · ' + G.swarm.length + ' melee bots charge together' : t.name + ' · ' + w.name + (t.cpu ? ' (CPU)' : ''), t.color);
+  showBanner(G.adv ? (G.swarm ? t.name : w.name) : G.swarm ? t.name + ' · ' + G.swarm.length + ' melee bots charge together' : t.name + ' · ' + w.name + (t.cpu ? ' (CPU)' : ''), t.color, true);   // Adventure: ONLY the name of whoever shoots (player / enemy / boss), no hint of what it will do
   if (t.cpu && !G.swarm) AI.begin(w);
 }
 function endTurnNow() { if (G.phase === 'aim' || G.phase === 'retreat') { G.phase = 'settle'; G.settleT = 0; } }
-function showBanner(text, color) { G.banner = { text, color, t: 0 }; }
+function showBanner(text, color, force) { if (G.adv && !force) return; G.banner = { text, color, t: 0 }; }
 function endGame(team) { G.mode = 'over'; G.winner = team || null; G.phase = 'none'; if (team) Snd.play('win'); store.set('wins', (store.get('wins', 0) + (team && !team.cpu ? 1 : 0))); if (typeof UI !== 'undefined') UI.showOver(); }
 
 function settled() {

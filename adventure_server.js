@@ -426,7 +426,7 @@ const Adventure = {
       plan, names: ['You', st.boss ? 'BOSS' : 'Junk'], colors: ['#4da3ff', st.boss ? '#ff3b3b' : '#ff9a3c'], bonuses: [null, bonus], first: 0,
     });
     UI.show('game'); UI.lastSig = '';
-    showBanner(ADV_DIFFS[this.diff].name + ' · ' + (st.boss ? '⚠ BOSS: ' + st.bossName : 'Stage ' + (si + 1) + ' · ' + st.name), st.boss ? '#ff4a4a' : '#ffc15a');
+    showBanner(ADV_DIFFS[this.diff].name + ' · ' + (st.boss ? '⚠ BOSS: ' + st.bossName : 'Stage ' + (si + 1) + ' · ' + st.name), st.boss ? '#ff4a4a' : '#ffc15a', true);
   },
   onOver() {   // called by UI.showOver when a stage ends
     const M = ADV_MAPS[this.mi], SL = this.stagesOf(M), st = SL[this.si], w = G.winner, win = !!(w && !w.cpu), last = this.si >= SL.length - 1;

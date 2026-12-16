@@ -721,7 +721,7 @@ ITEM_PRICE['pot_heal'] = 300; ITEM_PRICE['pot_team'] = 600;   // Heal / Team Hea
     L.forEach((it, k) => { const t = hi > lo ? (sc[k] - lo) / (hi - lo) : 0; ITEM_PRICE[it.id] = Math.round((a + (b - a) * t) * 1.5 / 10) * 10; });
   }
 })();
-for (const k in ITEM_PRICE) ITEM_PRICE[k] *= 4;   // ALL Shop prices x4 (mythical items have no chip price; stones are set in STONE_TYPES and scrolls in forge.js, so neither is touched here)
+for (const k in ITEM_PRICE) ITEM_PRICE[k] *= (k === 'pot_heal' || k === 'pot_team') ? 4 : 8;   // ALL Shop prices x4 (mythical items have no chip price; stones are set in STONE_TYPES and scrolls in forge.js, so neither is touched here)
 const itemPrice = it => ITEM_PRICE[it.base || it.id] || 0;   // extra copies have ids like "r_ring#2": price them by their base item so they can be sold too
 const Wallet = {
   get() { return store.get('chips', 0) | 0; },
