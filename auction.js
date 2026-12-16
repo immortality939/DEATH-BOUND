@@ -2,7 +2,9 @@
    AUCTION: every player of the server can post ANY item for chips OR for coins; everybody on that server sees it under the Chips tab / the Coins tab and can buy it. The item leaves your Bag when you post it. You can take it off sale again (it comes back to your envelope).
    ENVELOPE: nothing goes straight into the Bag any more. Bought items (Shop + Auction), the chips of a sale and returned items wait here.
              Tap one -> picture + description + Claim button -> Claim puts it in your Bag (or the chips in your wallet).
-   Server calls (server.js): /api/auction/list|post|buy|cancel   /api/mail/list|claim|shop     Tables: supabase_auction.sql
+   ITEM OFFERS (TradeUI, bottom of this file): Friend List > tap a friend > Send Items. The sender drags items from his Bag into an envelope, puts a price (chips / coins / 0) on each,
+   and sends. The friend finds them in his ENVELOPE: tap an offer = it opens + 180 s timer, then Claim (pay) or Cancel. Cancel / time out = the item goes back to the SENDER'S envelope; payment goes to the sender's envelope.
+   Server calls (server.js): /api/auction/list|post|buy|cancel   /api/mail/list|claim|shop   /api/trade/send|list|open|claim|cancel     Tables: supabase_auction.sql, supabase_trade.sql
    ctx (from online_v2.js): { h, beep, toast, api(path, body), expired(), parent(), badge(n), player() } */
 'use strict';
 const AuctionUI = (() => {
@@ -108,6 +110,29 @@ const AuctionUI = (() => {
 #onl .au-c .idet .st{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:0 10px;font-size:11px}
 #onl .au-c .idet p{font-size:11px}
 #onl .au-acts{position:sticky;bottom:-6px;z-index:2;display:flex;gap:8px;justify-content:center;padding:6px 0 2px;background:linear-gradient(rgba(122,74,31,0),#7a4a1f 35%)}
+#onl .tr-wrap{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;margin-top:4px}
+#onl .tr-bag{flex:1 1 240px;min-width:0}
+#onl .tr-bag .au-list{height:min(230px,44vh)}
+#onl .tr-bag .cslot{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#onl .tr-env{flex:1 1 250px;min-width:0;border:2px dashed #e0a53a;border-radius:12px;background:rgba(255,211,74,.07);padding:6px;display:flex;flex-direction:column;gap:4px;box-sizing:border-box}
+#onl .tr-env.hot{background:rgba(255,211,74,.28);border-style:solid}
+#onl .tr-env h4{margin:0;font:400 15px var(--disp,sans-serif);color:#ffd34a;text-align:center}
+#onl .tr-lines{height:min(190px,36vh);overflow-y:auto}
+#onl .tr-empty{margin:34px 8px;color:#cdb98f;font-size:13px;text-align:center}
+#onl .tr-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 3px;border-bottom:1px solid rgba(255,220,160,.15)}
+#onl .tr-line img.ic{width:36px;height:36px;object-fit:contain;flex:none}
+#onl .tr-line b{flex:1 1 80px;min-width:0;font-size:13px;text-align:left;line-height:1.2}
+#onl .tr-line b small{display:block;color:#cdb98f;font-size:11px}
+#onl .tr-pr{display:flex;gap:5px;align-items:center;flex:1 1 100%;justify-content:flex-end}
+#onl .tr-cur{display:flex;gap:4px}
+#onl .tr-cur .wbtn{padding:3px 7px;font-size:12px;display:flex;align-items:center;gap:3px}
+#onl .tr-cur .wbtn.on{background:linear-gradient(#5ec7ff,#1f6fa8);border-color:#d7f1ff}
+#onl .tr-in{width:84px;box-sizing:border-box;font:700 15px var(--body,sans-serif);text-align:center;padding:4px;border-radius:8px;border:2px solid #e0a53a;background:#1b0f04;color:#fff2da;user-select:text;-webkit-user-select:text}
+#onl .tr-x{flex:none;padding:2px 8px;font-size:13px}
+#onl .tr-q{display:flex;gap:4px;align-items:center}#onl .tr-q .wbtn{padding:1px 8px;font-size:13px}#onl .tr-q b{flex:none;min-width:34px;text-align:center;font-size:13px;color:#ffd34a}
+#onl .tr-ghost{position:fixed;z-index:300;pointer-events:none;width:70px;opacity:.92;transform:translate(-50%,-60%) scale(1.08);filter:drop-shadow(0 6px 8px rgba(0,0,0,.6))}
+#onl .au-cd{color:#ffd34a;font-size:17px}#onl .au-cd.au-warn{color:#ff8a6a!important}
+#onl .au-offh{margin:6px 4px 2px;font:400 14px var(--disp,sans-serif);color:#ffd34a;text-align:left}
 `;
   function ensureCss() { if (!document.getElementById('auCss')) document.head.append(h('style', { id: 'auCss' }, css)); }
   const wood = (ctxEl, inner, w) => { const p = h('div', { class: 'pop wood', style: 'z-index:60', onclick: e => { if (e.target === p) p.remove(); } }, h('div', { class: 'wpnl lgw au-c', style: 'width:min(' + (w || 420) + 'px,96vw)' }, inner)); ctxEl.append(p); return p; };
@@ -202,7 +227,7 @@ const AuctionUI = (() => {
     t.append(box); draw(); load();
     tm = setInterval(() => { if (!box || !box.isConnected) return clearInterval(tm); const a = document.activeElement; if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) return; if (!busy) load(); }, 6000);
   }
-  return { open, init(c) { ctx = c; h = c.h; }, helpers: { IT, kindOf, whyCannotAdd, addToBag, detail, fmt, noKeys, wood, fail, chipImg, ensureCss, isCoinMail } };
+  return { open, init(c) { ctx = c; h = c.h; }, helpers: { IT, kindOf, whyCannotAdd, addToBag, detail, fmt, noKeys, wood, fail, chipImg, ensureCss, isCoinMail, bagItems, removeFromBag, cell, curImg, haveCur, spendCur, groupOf } };
 })();
 
 // =============================== ENVELOPE (mail) ===============================
@@ -210,11 +235,17 @@ const MailUI = (() => {
   function open(ctx) {
     AuctionUI.init(ctx); const h = ctx.h, H = AuctionUI.helpers, t = ctx.parent(); if (!t) return; H.ensureCss();
     let mail = null, err = '', sel = null, busy = false, box = null, tm = null;
-    const close = () => { clearInterval(tm); if (box) box.remove(); };
+    let offers = [], osel = null, tk = null; const dl = {}, lapsed = new Set();   // item offers from friends: dl[id] = the moment (phone clock) the 180 s are over
+    const close = () => { clearInterval(tm); clearInterval(tk); if (box) box.remove(); };
+    const mmss = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    const live = () => offers.filter(o => !(o.opened && dl[o.id] != null && dl[o.id] <= Date.now()));   // an offer whose time is over is already on its way back to the sender
     const list = h('div', { class: 'wlst au-mlist' });   // NOT 'big': the generic .big picture rule squeezed this list into a narrow strip
     const load = async () => {
-      try { const j = await ctx.api('mail/list'); mail = j.mail || []; err = ''; ctx.badge(mail.length); } catch (e) { if (e.status === 401) return ctx.expired(); err = e.message || 'Could not open the envelope.'; }
+      try { const j = await ctx.api('mail/list'); mail = j.mail || []; err = ''; } catch (e) { if (e.status === 401) return ctx.expired(); err = e.message || 'Could not open the envelope.'; }
+      try { const j = await ctx.api('trade/list'); offers = j.offers || []; const now = Date.now(); for (const o of offers) { if (o.left != null) dl[o.id] = now + o.left * 1000; else delete dl[o.id]; } } catch (e) { if (e.status === 401) return ctx.expired(); offers = []; }   // an old server without /api/trade: no offers, the envelope still works
+      if (mail) ctx.badge(mail.length + live().length);
       if (sel && mail && !mail.some(m => m.id === sel)) sel = null;
+      if (osel && !offers.some(o => o.id === osel)) osel = null;
       if (box && box.isConnected) draw();
     };
     async function claim(m) {
@@ -254,6 +285,62 @@ const MailUI = (() => {
       else ctx.toast('Claimed ' + n + (n === 1 ? ' envelope' : ' envelopes') + ((chips || coinsN) ? ' (' + [chips ? '+' + H.fmt(chips) + ' chips' : '', coinsN ? '+' + H.fmt(coinsN) + ' coins' : ''].filter(Boolean).join(', ') + ')' : '') + '!' + (skipped ? ' ' + skipped + ' did not fit in your Bag: make space, then press Claim All again.' : ''));
       load();
     }
+    // ---- item offers from friends: tap = open (180 s start), then Claim (pay) or Cancel (back to the sender) ----
+    async function openOffer(o) {
+      if (busy) return; if (osel === o.id) { osel = null; return draw(); }
+      if (o.opened) { osel = o.id; return draw(); }
+      busy = true;
+      try { const j = await ctx.api('trade/open', { id: o.id }); Object.assign(o, j.offer); if (o.left != null) dl[o.id] = Date.now() + o.left * 1000; osel = o.id; }
+      catch (e) { H.fail(e); }
+      busy = false; load();
+    }
+    async function claimOffer(o) {
+      if (busy) return; const it = H.IT(o.item); if (!it) return ctx.toast('Unknown item. Update the game first.');
+      const why = H.whyCannotAdd(it, o.qty); if (why) return ctx.toast(why);
+      if (dl[o.id] != null && dl[o.id] <= Date.now()) { ctx.toast('The time ran out. It went back to the sender.'); return load(); }
+      if (o.price > 0 && H.haveCur(o.cur) < o.price) return ctx.toast('You need ' + H.fmt(o.price - H.haveCur(o.cur)) + ' more ' + o.cur + '.');
+      busy = true;
+      try {
+        await ctx.api('trade/claim', { id: o.id });   // the server removed the offer and sent the payment to the sender's envelope: now the phone takes the payment
+        if (o.price > 0) H.spendCur(o.cur, o.price);
+        H.addToBag(it, o.qty, o.lvl); osel = null;
+        ctx.toast(it.name + (o.lvl > 0 ? ' +' + o.lvl : '') + ' is in your Bag!' + (o.price > 0 ? ' Paid ' + H.fmt(o.price) + ' ' + o.cur + '.' : ''));
+        try { ctx.nudge && ctx.nudge(); } catch (e) { }
+      } catch (e) { H.fail(e); }
+      busy = false; load();
+    }
+    async function cancelOffer(o) {
+      if (busy) return; busy = true;
+      try { await ctx.api('trade/cancel', { id: o.id }); osel = null; ctx.toast('Sent back to ' + o.from + '.'); } catch (e) { H.fail(e); }
+      busy = false; load();
+    }
+    function offerRow(o) {
+      const it = H.IT(o.item), open_ = osel === o.id && o.opened, free = !(o.price > 0);
+      const pic = it && it.img ? h('img', { src: it.img, alt: '' }) : h('div', { class: 'lg' }, '?');
+      const nm = it ? it.name + (o.lvl > 0 ? ' +' + o.lvl : '') + (o.qty > 1 ? ' \u00d7' + H.fmt(o.qty) : '') : 'Unknown item';
+      const r = h('div', { class: 'wiv' + (open_ ? ' sel' : ''), onclick: () => { ctx.beep(); openOffer(o); } }, pic,
+        h('b', null, 'From ' + o.from, h('small', null, nm + (o.opened ? '' : ' \u00b7 tap to open (180 s to claim)'))),
+        h('i', null, free ? 'Free' : [H.curImg(o.cur), ' ' + H.fmt(o.price)]));
+      if (!open_) return h('div', { class: 'au-mrow' }, r);
+      const have = H.haveCur(o.cur), left = Math.max(0, Math.ceil(((dl[o.id] || 0) - Date.now()) / 1000));
+      const claimBtn = !free && have < o.price ? h('div', { class: 'wbtn off' }, 'Need ' + H.fmt(o.price - have) + ' more ' + o.cur) : h('div', { class: 'wbtn', onclick: () => { ctx.beep(); claimOffer(o); } }, free ? 'Claim' : 'Pay ' + H.fmt(o.price) + ' & Claim');
+      const kids = [h('p', { class: 'note' }, o.from + ' sent you this.'),
+        h('div', { class: 'lgc' }, 'Price: ', free ? h('b', null, 'Free gift') : [H.curImg(o.cur), h('b', null, H.fmt(o.price) + (o.cur === 'coins' ? ' coins' : ' chips')), '  (you have ' + H.fmt(have) + ')']),
+        h('div', { class: 'lgc' }, 'Time left: ', h('b', { class: 'au-cd' + (left <= 30 ? ' au-warn' : ''), 'data-cd': o.id }, mmss(left))),
+        h('div', { class: 'au-acts' }, claimBtn, h('div', { class: 'wbtn red', onclick: () => { ctx.beep(); cancelOffer(o); } }, 'Cancel'))];
+      const det = it ? H.detail(it, o.qty, kids, o.lvl) : h('div', { class: 'idet' }, h('p', null, 'This item is not in this version of the game yet.'), kids[kids.length - 1]);
+      return h('div', { class: 'au-mrow' }, r, h('div', { class: 'au-mdet' }, det));
+    }
+    const tick = () => {   // the countdown of the open offer; when the time is over the item is already on its way back to the sender
+      const now = Date.now(); let over = false;
+      for (const o of offers) {
+        if (!o.opened || dl[o.id] == null) continue;
+        const s = Math.max(0, Math.ceil((dl[o.id] - now) / 1000)), el = list.querySelector('[data-cd="' + o.id + '"]');
+        if (el) { el.textContent = mmss(s); el.classList.toggle('au-warn', s <= 30); }
+        if (s <= 0 && !lapsed.has(o.id)) { lapsed.add(o.id); over = true; }
+      }
+      if (over) { ctx.toast('Time ran out. The item went back to the sender.'); osel = null; draw(); setTimeout(() => { if (box && box.isConnected) load(); }, 1500); }
+    };
     const allBtn = h('div', { class: 'wbtn', style: 'min-width:200px;text-align:center', onclick: () => { ctx.beep(); claimAll(); } }, 'Claim All');
     const allRow = h('div', { style: 'display:flex;justify-content:center;margin:2px 0 5px' }, allBtn);
     function row(m) {
@@ -271,14 +358,112 @@ const MailUI = (() => {
     }
     function draw() {
       const sc = list.scrollTop; allRow.style.display = mail && mail.length > 1 ? 'flex' : 'none'; allBtn.textContent = 'Claim All' + (mail ? ' (' + mail.length + ')' : '');
-      list.replaceChildren(...(err ? [h('p', null, err)] : !mail ? [h('p', null, 'Loading...')] : mail.length ? mail.map(row) : [h('p', null, 'Your envelope is empty. Bought items wait here.')]));
+      const offs = live();
+      list.replaceChildren(...(err ? [h('p', null, err)] : !mail ? [h('p', null, 'Loading...')] : [
+        ...(offs.length ? [h('div', { class: 'au-offh' }, 'Item offers from friends (' + offs.length + ')'), ...offs.map(offerRow), ...(mail.length ? [h('div', { class: 'au-offh' }, 'Mail')] : [])] : []),
+        ...(mail.length ? mail.map(row) : offs.length ? [] : [h('p', null, 'Your envelope is empty. Bought items wait here.')])]));
       list.scrollTop = sc;
     }
     const title = h('div', { class: 'lgtitle' }, h('span', null, 'Envelope'), h('div', { class: 'lgx wbtn', onclick: () => { ctx.beep(); close(); } }, 'X'));
     box = h('div', { class: 'pop wood', style: 'z-index:65', onclick: e => { if (e.target === box) close(); } }, h('div', { class: 'wpnl lgw au-c', style: 'width:min(640px,96vw)' }, title,
-      h('p', { class: 'au-mhint' }, 'Bought items, sale money and returned items. Tap one, then Claim, or press Claim All.'), allRow, list));
+      h('p', { class: 'au-mhint' }, 'Bought items, sale money, returned items and item offers from friends. Tap one, then Claim, or press Claim All.'), allRow, list));
     t.append(box); draw(); load();
     tm = setInterval(() => { if (!box || !box.isConnected) return clearInterval(tm); if (!busy) load(); }, 8000);
+    tk = setInterval(() => { if (!box || !box.isConnected) return clearInterval(tk); tick(); }, 1000);
+  }
+  return { open };
+})();
+
+// =============================== SEND ITEMS TO A FRIEND (Friend List > tap a friend > Send Items) ===============================
+// The sender drags items from his Bag into the envelope (tap also works), sets a price on each one (chips / coins / 0 = free gift) and sends.
+// Each item becomes its own offer in the friend's envelope. The items leave the Bag when you send; they come back to YOUR envelope if he cancels or the 180 s run out.
+const TradeUI = (() => {
+  function open(ctx, to) {
+    AuctionUI.init(ctx); const h = ctx.h, H = AuctionUI.helpers, t = ctx.parent(); if (!t || !to) return; H.ensureCss();
+    const MAXL = 12; let noClick = false, box = null, busy = false, att = [], ghost = null, drag = null;   // att = [{ it, kind, n, qty, lvl, price, cur }]
+    const attached = it => att.some(a => a.it.id === it.id);
+    const removable = (it, n) => { const k = H.kindOf(it); if (k === 'mat') return Mats.get(it) >= n; if (k === 'potion') return Profile.stockOf(it.id) >= n; return Profile.copies(it.id) > (it.sig ? 1 : 0); };
+    const close = () => { stopDrag(); if (box) box.remove(); };
+    function attach(o) {
+      if (attached(o.it)) return ctx.toast(o.it.name + ' is already in the envelope.');
+      if (att.length >= MAXL) return ctx.toast('An envelope holds up to ' + MAXL + ' items. Send this one first.');
+      att.push({ it: o.it, kind: o.kind, n: o.n, qty: 1, lvl: o.kind === 'gear' ? Profile.lvl(o.it.id) : 0, price: '0', cur: 'chips' }); draw();
+    }
+    // ---- drag (finger or mouse): hold a moment on a touch screen so the list can still be scrolled ----
+    function startDrag(ev, o, el) {
+      if (ev.button > 0) return; const sx = ev.clientX, sy = ev.clientY, touch = ev.pointerType === 'touch'; let on = false, timer = null;
+      let lastX = sx, lastY = sy; const track = e => { lastX = e.clientX; lastY = e.clientY; };
+      const begin = () => { on = true; drag = { o }; ghost = el.cloneNode(true); ghost.className += ' tr-ghost'; ghost.removeAttribute('id'); document.body.append(ghost); move(sx, sy); try { navigator.vibrate && navigator.vibrate(15); } catch (e) { } };
+      const move = (x, y) => { if (!ghost) return; ghost.style.left = x + 'px'; ghost.style.top = y + 'px'; const z = zone(); if (z) { const r = z.getBoundingClientRect(); z.classList.toggle('hot', x >= r.left && x <= r.right && y >= r.top && y <= r.bottom); } };
+      const onMove = e => { if (e.pointerId !== ev.pointerId) return; track(e); if (!on) { if (Math.hypot(e.clientX - sx, e.clientY - sy) > (touch ? 12 : 6)) { if (touch) end(false); else begin(); } } if (on) move(e.clientX, e.clientY); };
+      const noScroll = e => { if (on) e.preventDefault(); };
+      const end = drop => {
+        clearTimeout(timer); document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', cancel); document.removeEventListener('touchmove', noScroll);
+        if (on) { const z = zone(); let inside = false; if (z && drop) { const r = z.getBoundingClientRect(); inside = lastX >= r.left && lastX <= r.right && lastY >= r.top && lastY <= r.bottom; } stopDrag(); noClick = true; setTimeout(() => { noClick = false; }, 80); if (inside) attach(o); }
+      };
+      const up = e => { track(e); if (!on) { end(false); return; } end(true); };   // a short tap is handled by the cell's own click
+      const cancel = () => end(false);
+      document.addEventListener('pointermove', onMove); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', cancel); document.addEventListener('touchmove', noScroll, { passive: false });
+      if (touch) timer = setTimeout(begin, 220);
+    }
+    function stopDrag() { if (ghost) ghost.remove(); ghost = null; drag = null; const z = zone(); if (z) z.classList.remove('hot'); }
+    const zone = () => box && box.querySelector('.tr-env');
+
+    function bagGrid() {
+      const cells = H.bagItems().filter(o => !attached(o.it)).map(o => {
+        const el = H.cell(o.it, o.n, null, () => { if (noClick) return; ctx.beep(); attach(o); }, o.kind === 'gear' ? Profile.lvl(o.it.id) : 0);
+        el.onpointerdown = e => startDrag(e, o, el); el.oncontextmenu = e => e.preventDefault(); return el;
+      });
+      return cells.length ? h('div', { class: 'lgshop' }, cells) : h('p', { class: 'au-empty' }, att.length ? 'Everything is in the envelope.' : 'Your Bag is empty.');
+    }
+    function line(a, i) {
+      const it = a.it, stack = a.kind !== 'gear';
+      const inp = H.noKeys(h('input', { class: 'tr-in', type: 'text', inputmode: 'numeric', maxlength: '7', value: a.price, placeholder: '0' }));
+      inp.oninput = () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 7); a.price = inp.value; sum(); };
+      inp.onfocus = () => inp.select && inp.select();
+      const cb = (cur, node) => h('div', { class: 'wbtn' + (a.cur === cur ? ' on' : ''), onclick: () => { ctx.beep(); a.cur = cur; draw(true); } }, node);
+      const q = stack ? h('div', { class: 'tr-q' }, h('div', { class: 'wbtn', onclick: () => { ctx.beep(); a.qty = Math.max(1, a.qty - 1); draw(true); } }, '-'), h('b', null, '\u00d7' + H.fmt(a.qty)),
+        h('div', { class: 'wbtn', onclick: () => { ctx.beep(); a.qty = Math.min(a.n, a.qty + 1); draw(true); } }, '+'), h('div', { class: 'wbtn', onclick: () => { ctx.beep(); a.qty = a.n; draw(true); } }, 'All')) : null;
+      return h('div', { class: 'tr-line', style: '--rc:' + RARITY[it.rar].color },
+        it.img ? h('img', { class: 'ic', src: it.img, alt: '', draggable: 'false' }) : null,
+        h('b', null, it.name + (a.lvl > 0 ? ' +' + a.lvl : ''), h('small', null, stack ? 'You own \u00d7' + H.fmt(a.n) : RARITY[it.rar].name + ' ' + it.type)),
+        q, h('div', { class: 'wbtn red tr-x', onclick: () => { ctx.beep(); att.splice(i, 1); draw(); } }, '\u2715'),
+        h('div', { class: 'tr-pr' }, h('span', null, 'Price:'), h('div', { class: 'tr-cur' }, cb('chips', [H.chipImg(), ' Chips']), cb('coins', [h('i', { class: 'coinglyph' }), ' Coins'])), inp));
+    }
+    const sumEl = h('div', { class: 'lgc', style: 'text-align:center;min-height:18px' });
+    function sum() {
+      const tot = { chips: 0, coins: 0 }; for (const a of att) tot[a.cur] += (a.price | 0);
+      const parts = []; if (tot.chips) parts.push(H.fmt(tot.chips) + ' chips'); if (tot.coins) parts.push(H.fmt(tot.coins) + ' coins');
+      sumEl.textContent = !att.length ? '' : parts.length ? 'You will get: ' + parts.join(' + ') + ' (in your envelope after ' + to.name + ' pays)' : 'Everything is free: a gift for ' + to.name;
+    }
+    async function send() {
+      if (busy || !att.length) return;
+      for (const a of att) { if (!removable(a.it, a.qty)) return ctx.toast(a.it.name + ' is not in your Bag any more.'); }
+      const items = att.map(a => ({ item: baseId(a.it.id), qty: a.kind === 'gear' ? 1 : a.qty, lvl: a.lvl, price: Math.max(0, (a.price | 0)), cur: a.cur }));
+      busy = true; const gone = [];
+      try {
+        for (const a of att) { if (!H.removeFromBag(a.it, a.kind === 'gear' ? 1 : a.qty)) throw new Error(a.it.name + ' could not leave your Bag.'); gone.push(a); }   // out of the Bag FIRST (no copies), back if the server says no
+        const j = await ctx.api('trade/send', { to: to.id, items });
+        ctx.toast(j.n + (j.n === 1 ? ' item' : ' items') + ' sent to ' + to.name + '. If he cancels or does not claim in time, it comes back to your envelope.');
+        try { ctx.nudge && ctx.nudge(); } catch (e) { } close();
+      } catch (e) { for (const a of gone) H.addToBag(a.it, a.kind === 'gear' ? 1 : a.qty, a.lvl); H.fail(e); }
+      busy = false; if (box && box.isConnected) draw();
+    }
+    function draw(keepBag) {
+      const bagList = box.querySelector('.tr-bag .au-list'), sc = bagList ? bagList.scrollTop : 0, lsc = (box.querySelector('.tr-lines') || {}).scrollTop || 0;
+      const lines = h('div', { class: 'tr-lines' }, att.length ? att.map(line) : h('p', { class: 'tr-empty' }, 'Drag items here from your Bag (or just tap them).'));
+      const env = h('div', { class: 'tr-env' }, h('h4', null, 'Envelope for ' + to.name + (att.length ? ' (' + att.length + '/' + MAXL + ')' : '')), lines, sumEl);
+      const bag = h('div', { class: 'tr-bag' }, h('div', { class: 'au-offh', style: 'margin:0 0 2px' }, 'Your Bag'), h('div', { class: 'au-list' }, bagGrid()));
+      box.querySelector('.tr-wrap').replaceChildren(bag, env);
+      const nl = box.querySelector('.tr-bag .au-list'); if (nl) nl.scrollTop = sc; lines.scrollTop = lsc; sum();
+      const sendBtn = box.querySelector('.tr-send'); sendBtn.className = 'wbtn tr-send' + (att.length && !busy ? '' : ' off'); sendBtn.textContent = busy ? 'Sending...' : 'Send' + (att.length ? ' (' + att.length + ')' : '');
+    }
+    const title = h('div', { class: 'lgtitle' }, h('span', null, 'Send Items to ' + to.name), h('div', { class: 'lgx wbtn', onclick: () => { ctx.beep(); close(); } }, 'X'));
+    box = h('div', { class: 'pop wood', style: 'z-index:70', onclick: e => { if (e.target === box) close(); } }, h('div', { class: 'wpnl lgw au-c', style: 'width:min(700px,98vw)' }, title,
+      h('p', { class: 'au-mhint' }, 'Drag your items into the envelope, then choose chips or coins and a price for each one (0 = free). ' + to.name + ' opens his envelope and has 180 seconds to pay and claim. If he cancels or the time runs out, the item comes back to your envelope.'),
+      h('div', { class: 'tr-wrap' }),
+      h('div', { class: 'au-acts', style: 'position:static;background:none' }, h('div', { class: 'wbtn tr-send off', onclick: () => { ctx.beep(); send(); } }, 'Send'), h('div', { class: 'wbtn red', onclick: () => { ctx.beep(); close(); } }, 'Close'))));
+    t.append(box); draw();
   }
   return { open };
 })();

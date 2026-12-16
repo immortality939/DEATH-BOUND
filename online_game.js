@@ -894,6 +894,7 @@ const OnlineUI = (() => {
         if (rm && o.online && !rm.r.members.some(m => m.id === o.id) && rm.r.members.length < rm.cap) acts.push(abtn('Invite', async () => {
           try { await Live.call(rm.path, { to: o.id }); toastMsg('Invitation sent to ' + o.name); } catch (e) { if (e.status === 401) return expired(); toastMsg(e.message || 'Could not invite.'); } }));
         if (o.online) acts.push(abtn('PM', () => startPm(o))); else acts.push(h('small', null, 'Offline: no private message'));
+        if (tab === 'friends') acts.push(abtn('Send Items', () => openTrade(o)));   // drag items from the Bag into an envelope, set a price (chips / coins / 0), send
         if (tab === 'friends') acts.push(abtn('Remove', async () => {
           try { await fapi('remove', { id: o.id }); friendList = friendList.filter(f => f.id !== o.id); sel = null; toastMsg(o.name + ' was removed from your friends.'); draw(); }
           catch (e) { if (e.status === 401) return expired(); toastMsg(e.message || 'Could not remove.'); } }, 'red'));
@@ -1326,7 +1327,7 @@ const OnlineUI = (() => {
   });
   function auctionCtx() {
     return { h, beep, toast: toastMsg, expired, parent: () => root, player: () => session.player,
-      badge: n => { mailN = n | 0; paintMailBadge(); }, quest: questEv,
+      badge: n => { mailN = n | 0; paintMailBadge(); }, quest: questEv, nudge: () => { try { Live.nudge(); } catch (e) { } },
       api: (p, b) => api('/api/' + p, Object.assign({ server: session.player.server || curServer }, myInfo(), b || {}), session.token) };
   }
   function loadFail(e, what) {   // say the REAL reason instead of always blaming the internet
@@ -1381,6 +1382,13 @@ const OnlineUI = (() => {
       if (typeof MailUI === 'undefined') { toastMsg('Opening envelope...'); await loadExtra('auction.js'); }
       if (typeof MailUI === 'undefined') throw new Error('mail did not start');
       syncRobot(); try { goLandscape(); } catch (e) { } MailUI.open(auctionCtx());
+    } catch (e) { toastMsg(loadFail(e, 'envelope')); }
+  }
+  async function openTrade(o) {   // Friend List > tap a friend > Send Items (TradeUI is in auction.js, downloaded the first time like the envelope)
+    try {
+      if (typeof TradeUI === 'undefined') { toastMsg('Opening envelope...'); await loadExtra('auction.js'); }
+      if (typeof TradeUI === 'undefined') throw new Error('send items did not start');
+      syncRobot(); TradeUI.open(auctionCtx(), { id: o.id, name: o.name });
     } catch (e) { toastMsg(loadFail(e, 'envelope')); }
   }
   // While you are ONLINE, what you buy in the Shop goes to the envelope (not straight into the Bag). Offline the Shop is untouched: this is removed when you leave online.
