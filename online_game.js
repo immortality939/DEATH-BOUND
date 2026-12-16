@@ -219,6 +219,7 @@ const OnlineUI = (() => {
 #onl .chat .log::-webkit-scrollbar{display:none}
 #onl .chat .log div{margin:0 0 .15em}
 #onl .chat .log b{color:#ffc15a}
+#onl .chat .log b.nm{cursor:pointer;text-decoration:underline}
 #onl .chat .log i{color:#8fe0a0;font-style:normal}
 #onl .chat .up,#onl .chat .dn{position:absolute;left:91.6%;width:4.6%;height:8.5%;cursor:pointer}
 #onl .chat .up{top:22.5%}#onl .chat .dn{top:72%}
@@ -372,9 +373,9 @@ const OnlineUI = (() => {
     const apply = j => {
       last = j; if (j.seq < since) since = 0; else since = j.seq;
       try { if (window.tagPlayers) tagPlayers(j); } catch (e) { }   // level + league of every player, for the name tag in fights (render_server.js)
-      if (j.chat && j.chat.length) { for (const m of j.chat) chatLog.push({ who: m.who, text: m.text }); while (chatLog.length > 80) chatLog.shift(); redrawChats(); }
+      if (j.chat && j.chat.length) { for (const m of j.chat) chatLog.push({ who: m.who, id: m.id, text: m.text }); while (chatLog.length > 80) chatLog.shift(); redrawChats(); }
       if (j.lg !== undefined) { const id = j.lg ? j.lg.id : null; if ((myLg && myLg.id) !== id) { leagueLog.length = 0; lsince = 0; if (!id && chatTab === 'league') chatTab = 'all'; redrawChats(); } myLg = j.lg || null; try { session.player.league = id; } catch (e) { } }
-      if (j.lchat && j.lchat.length) { for (const m of j.lchat) leagueLog.push({ who: m.who, text: m.text }); while (leagueLog.length > 80) leagueLog.shift(); redrawChats(); }
+      if (j.lchat && j.lchat.length) { for (const m of j.lchat) leagueLog.push({ who: m.who, id: m.id, text: m.text }); while (leagueLog.length > 80) leagueLog.shift(); redrawChats(); }
       if (j.lseq != null) lsince = j.lseq;
       if (j.pmSeq != null && j.pmSeq < pmSince) pmSince = 0;   // the server was restarted
       if (j.pm && j.pm.length) {   // private messages (sent to me, or sent by me: the server echoes both)
@@ -480,6 +481,8 @@ const OnlineUI = (() => {
     } catch (e) { }
     const fighting = (j.myRoom && (j.myRoom.state === 'vs' || j.myRoom.state === 'searching')) || (j.myAdv && (j.myAdv.state === 'starting' || j.myAdv.state === 'running'));
     if (fighting) return;   // not in the middle of a fight / run: it shows after (the invitation lives 60 s)
+    for (const iv of j.lgInvites || []) Notif.show('l:' + iv.league.id + ':' + iv.at, iv.from.name + ' invites you to the league ' + iv.league.name, [{ t: 'Join', fn: async () => {
+      try { await lapi('join', { id: iv.league.id }); toastMsg('You joined the league ' + iv.league.name + '!'); Live.nudge(); } catch (e) { if (e.status === 401) return expired(); toastMsg(e.message || 'Could not join.'); } } }, { t: 'No', off: 1 }]);
     const onScreen = c => !root.hidden && !!root.querySelector('.' + c);   // the Arena / Adventure screens show their own banner
     for (const iv of j.fReq || []) Notif.show('f:' + iv.from.id + ':' + iv.at, iv.from.name + ' wants to be your friend', [{ t: 'Accept', fn: () => friendAct('accept', iv.from.id) }, { t: 'No', off: 1, fn: () => friendAct('decline', iv.from.id, true) }]);
     if (!onScreen('ar')) for (const iv of j.invites || []) Notif.show('a:' + iv.from.id + ':' + iv.at, iv.from.name + ' invites you to Arena Room ' + iv.room, [{ t: 'Join', fn: () => joinInvite('arena', iv.room) }, { t: 'No', off: 1 }]);
@@ -822,14 +825,15 @@ const OnlineUI = (() => {
     const imgs = {}, dot = h('div', { class: 'pdot' });
     for (const k in TAB_POS) imgs[k] = h('img', { class: 'ti', style: 'left:' + TAB_POS[k][0] + '%;width:' + TAB_POS[k][1] + '%', alt: '', draggable: 'false' });
     const peerLine = () => h('div', null, h('i', null, pmPeer ? 'Private chat with ' + pmPeer.name + '.  Tap a name to answer someone else.' : 'Private messages. Open the Friends icon, tap a player and press PM.'));
+    const who = (m, o, label) => !o.id || (session.player && o.id === session.player.id) ? h('b', null, label) : h('b', { class: 'nm', onclick: e => { e.stopPropagation(); beep(); playerMenu(o); } }, label);   // tap a name: PM / Add Friend / Invite to League
     const draw = () => {
       for (const k in imgs) imgs[k].src = CHAT_TABS[k + (chatTab === k ? '_on' : '_off')];
       dot.style.display = pmUnread && chatTab !== 'private' ? 'block' : 'none';
       inp.placeholder = chatTab === 'private' ? (pmPeer ? 'PM to ' + pmPeer.name + '...' : 'Choose a player first...') : 'Type message...';
       let rows;
-      if (chatTab === 'private') rows = [peerLine(), ...pmLog.map(m => h('div', { class: 'pm', onclick: () => { pmPeer = m.peer; draw(); inp.focus(); } }, m.mine ? [h('b', null, 'To ' + m.peer.name + ': '), m.text] : [h('b', null, m.peer.name + ': '), m.text]))];
-      else if (chatTab === 'league') rows = myLg ? leagueLog.map(m => h('div', null, [h('b', null, m.who + ': '), m.text])) : [h('div', null, h('i', null, 'League chat opens when you join a league.'))];
-      else rows = chatLog.map(m => h('div', null, m.sys ? h('i', null, m.text) : [h('b', null, m.who + ': '), m.text]));
+      if (chatTab === 'private') rows = [peerLine(), ...pmLog.map(m => h('div', { class: 'pm', onclick: () => { pmPeer = m.peer; draw(); inp.focus(); } }, m.mine ? [who(m, m.peer, 'To ' + m.peer.name + ': '), m.text] : [who(m, m.peer, m.peer.name + ': '), m.text]))];
+      else if (chatTab === 'league') rows = myLg ? leagueLog.map(m => h('div', null, [who(m, { id: m.id, name: m.who }, m.who + ': '), m.text])) : [h('div', null, h('i', null, 'League chat opens when you join a league.'))];
+      else rows = chatLog.map(m => h('div', null, m.sys ? h('i', null, m.text) : [who(m, { id: m.id, name: m.who }, m.who + ': '), m.text]));
       log.replaceChildren(...rows); log.scrollTop = log.scrollHeight;
     };
     chatDraws.push({ ok: () => log.isConnected, draw });
@@ -870,7 +874,7 @@ const OnlineUI = (() => {
     town_.append(p);
   }
   function friendsPop() {   // Friend List | World (same wood panel as the Arena and the Adventure room). Tap a player: World = Add Friend + PM, Friend List = PM + Remove
-    const t = root.firstChild; if (!t) return; let tab = friendList.length ? 'friends' : 'world', box = null, sel = null; const sent = new Set();
+    const t = root; if (!t) return; let tab = friendList.length ? 'friends' : 'world', box = null, sel = null; const sent = new Set();
     const startPm = o => { pmPeer = { id: o.id, name: o.name }; chatTab = 'private'; pmUnread = false; box.remove(); redrawChats(); const i = root.querySelector('.chat input'); if (i) i.focus(); };
     const abtn = (txt, fn, cls) => h('div', { class: 'wbtn' + (cls ? ' ' + cls : ''), onclick: e => { e.stopPropagation(); if (cls === 'off') return; beep(); fn(); } }, txt);
     const draw = () => {
@@ -918,7 +922,7 @@ const OnlineUI = (() => {
       it ? [img ? h('img', { src: img, alt: '', draggable: 'false' }) : null, h('b', null, it.name), L ? h('u', null, '+' + L) : null] : h('span', null, 'empty'));
   }
   function itemPop(it, L, img) {   // popup: picture, name, +level, rarity, stats (with the upgrade bonus) and description of ONE item another player wears
-    const t = root.firstChild; if (!t) return;
+    const t = root;
     let st = {}; try { st = statsAt(it, L); } catch (e) { st = it.stats || {}; }
     let rc = '#aab4cc', rn = ''; try { rc = RARITY[it.rar].color; rn = RARITY[it.rar].name; } catch (e) { }
     const lines = [];
@@ -939,8 +943,8 @@ const OnlineUI = (() => {
         h('div', { class: 'wbtn', onclick: () => { beep(); pop.remove(); } }, 'Close'))));
     t.append(pop);
   }
-  async function playerCard(id) {   // popup: front picture, everything he wears (same slots as the Profile), power, Add Friend
-    const t = root.firstChild; if (!t) return; let d, card = null;
+  async function playerCard(id) {   // popup: front picture, everything he wears (same slots as the Profile), power, Add Friend, PM
+    const t = root; let d, card = null;
     try { d = (await hapi('profile', { id })).player; } catch (e) { if (e.status === 401) return expired(); return toastMsg(e.message || 'Could not open this player.'); }
     let sent = false;
     const draw = () => {
@@ -951,13 +955,55 @@ const OnlineUI = (() => {
         beep(); try { const j = await fapi('request', { to: d.id }); if (j.friends) { d.friend = true; refreshFriends(); toastMsg('You and ' + d.name + ' are now friends.'); } else { sent = true; toastMsg('Friend request sent to ' + d.name); } draw(); }
         catch (e) { if (e.status === 401) return expired(); toastMsg(e.message || 'Could not send the request.'); } } }, 'Add Friend');
       const info = h('div', { class: 'pinfo' }, h('div', { class: 'nm' }, d.name), h('small', null, r.name + '  |  Lv ' + d.lv), h('div', { class: 'pw' }, 'Power', h('b', null, (d.power | 0).toLocaleString())), h('small', null, d.online ? '● Online' : 'Offline'), fbtn, h('div', { class: 'wbtn', onclick: () => { beep(); card.remove(); } }, 'Close'));
-      card = h('div', { class: 'pop wood', onclick: e => { if (e.target === card) card.remove(); } }, h('div', { class: 'wpnl', style: 'width:min(540px,96vw)' }, h('div', { class: 'pcard' }, grid, info)));
+      if (!d.me) info.insertBefore(d.online ? h('div', { class: 'wbtn', onclick: () => { beep(); startPm(d); } }, 'PM') : h('div', { class: 'wbtn off' }, 'PM (offline)'), info.lastChild);
+      card = h('div', { class: 'pop wood', style: 'z-index:60', onclick: e => { if (e.target === card) card.remove(); } }, h('div', { class: 'wpnl', style: 'width:min(540px,96vw)' }, h('div', { class: 'pcard' }, grid, info)));
       t.append(card);
     };
     draw();
   }
+  function startPm(o) {   // open the Private tab for this player (closes the popups that cover the chat)
+    pmPeer = { id: o.id, name: o.name }; chatTab = 'private'; pmUnread = false;
+    root.querySelectorAll('.pop').forEach(p => { if (!p.querySelector('.chat')) p.remove(); });
+    redrawChats(); const all = root.querySelectorAll('.chat input'); if (all.length) all[all.length - 1].focus();
+  }
+  async function playerMenu(o) {   // small popup for a tapped NAME (chat, online players): PM, Add Friend, Invite to League
+    if (!o || !o.id || o.id === session.player.id) return;
+    let d = null, sent = false, invited = false, box = null, fail = '';
+    const act = async fn => { beep(); try { await fn(); } catch (e) { if (e.status === 401) return expired(); toastMsg(e.message || 'Could not do that.'); } draw(); };
+    const b = (txt, fn) => h('div', { class: fn ? 'wbtn' : 'wbtn off', onclick: fn ? () => act(fn) : null }, txt);
+    const draw = () => {
+      if (!box || !box.isConnected) return;
+      const acts = !d ? [h('p', null, fail || 'Loading...')] : [
+        d.online ? b('PM (private message)', () => startPm(o)) : b('PM (offline)'),
+        d.friend ? b('Friends') : (d.pending || sent) ? b('Request sent') : b('Add as Friend', async () => { const j = await fapi('request', { to: o.id }); if (j.friends) { d.friend = true; refreshFriends(); toastMsg('You and ' + o.name + ' are now friends.'); } else { sent = true; toastMsg('Friend request sent to ' + o.name); } }),
+        d.canInvite ? (invited ? b('League invite sent') : b('Invite to League', async () => { await lapi('invite', { to: o.id }); invited = true; toastMsg('League invitation sent to ' + o.name); })) : null];
+      box.firstChild.firstChild.replaceChildren(h('div', { class: 'in' }, d ? d.name : o.name), d ? h('small', null, 'Lv ' + d.lv + (d.league ? '  |  ' + d.league : '  |  No league')) : '', ...acts.filter(Boolean), h('div', { class: 'wbtn red', onclick: () => { beep(); box.remove(); } }, 'Close'));
+    };
+    box = h('div', { class: 'pop wood', style: 'z-index:75', onclick: e => { if (e.target === box) box.remove(); } }, h('div', { class: 'wpnl lgw', style: 'width:min(300px,90vw);max-height:96vh;overflow-y:auto' }, h('div', { class: 'idet' })));
+    root.append(box); draw();
+    try { d = (await hapi('profile', { id: o.id })).player; } catch (e) { if (e.status === 401) return expired(); fail = e.message || 'Could not open this player.'; }
+    draw();
+  }
+  async function leagueView(id) {   // Hall of Fame > Top League > tap a league: its members + Apply (only if you have no league)
+    let d = null, box = null, busy = false, fail = '';
+    const load = async () => { try { d = await hapi('league', { id }); fail = ''; } catch (e) { if (e.status === 401) return expired(); fail = e.message || 'Could not open this league.'; } draw(); };
+    const act = async (path, msg) => { beep(); if (busy) return; busy = true; try { await lapi(path, { id }); toastMsg(msg); } catch (e) { if (e.status === 401) return expired(); toastMsg(e.message || 'Something went wrong.'); } await load(); busy = false; };
+    const draw = () => {
+      if (!box || !box.isConnected) return;
+      const body = box.firstChild, old = body.querySelector('.wlst'), sc = old ? old.scrollTop : 0, close = h('div', { class: 'wbtn red', onclick: () => { beep(); box.remove(); } }, 'Close');
+      if (!d) return body.replaceChildren(h('div', { class: 'idet' }, h('p', null, fail || 'Loading...'), close));
+      const L = d.league;
+      const lst = h('div', { class: 'wlst big hof', style: 'height:min(260px,52vh)' }, L.members.map(o => h('div', { class: 'wiv' + (o.id === session.player.id ? ' me' : ''), onclick: () => { beep(); playerCard(o.id); } },
+        h('img', { src: 'assets/robots/front/' + robotOf(o.robot).id + '.webp', alt: '' }), h('b', null, (o.owner ? '👑 ' : '') + o.name, h('small', null, 'Lv ' + o.lv + (o.online ? '  |  Online' : '  |  Offline'))), h('i', null, (o.power | 0).toLocaleString()))));
+      const apply = d.mine ? h('small', null, 'This is your league') : d.inLeague ? h('small', null, 'You already have a league') : L.applied ? h('div', { class: 'wbtn red', onclick: () => act('unapply', 'Application cancelled.') }, 'Cancel Application') : L.full ? h('div', { class: 'wbtn off' }, 'Full') : h('div', { class: 'wbtn', onclick: () => act('apply', 'Applied to ' + L.name + '. Wait for the owner.') }, 'Apply League');
+      body.replaceChildren(h('div', { style: 'text-align:center;font:400 19px var(--disp,sans-serif);color:#ffd34a' }, L.name), h('div', { class: 'lgc' }, 'Level ' + L.level + '  |  ' + L.members.length + '/' + L.max + ' members'), lst, h('div', { class: 'wact', style: 'justify-content:center' }, apply, close));
+      lst.scrollTop = sc;
+    };
+    box = h('div', { class: 'pop wood', style: 'z-index:55', onclick: e => { if (e.target === box) box.remove(); } }, h('div', { class: 'wpnl lgw', style: 'width:min(480px,96vw)' }));
+    root.append(box); draw(); load();
+  }
   function hallPop() {
-    const t = root.firstChild; if (!t) return; let tab = 'players', box = null; const data = { players: null, leagues: null }; let err = '';
+    const t = root; if (!t) return; let tab = 'players', box = null; const data = { players: null, leagues: null }; let err = '';
     const load = async which => {
       try { const j = await hapi(which); data[which] = which === 'players' ? j.players || [] : j.leagues || []; err = ''; }
       catch (e) { if (e.status === 401) return expired(); err = e.message || 'Could not load the list.'; data[which] = []; }
@@ -972,7 +1018,7 @@ const OnlineUI = (() => {
       else if (!list.length) rows = h('p', null, tab === 'players' ? 'No players yet.' : 'No leagues yet.');
       else if (tab === 'players') rows = list.map(o => h('div', { class: 'wiv' + (o.id === meId ? ' me' : ''), onclick: () => { beep(); playerCard(o.id); } },
         h('em', { class: 'rk' + (o.rank <= 3 ? ' r' + o.rank : '') }, '#' + o.rank), h('img', { src: 'assets/robots/front/' + robotOf(o.robot).id + '.webp', alt: '' }), h('b', null, o.name, h('small', null, 'Lv ' + o.lv)), h('i', null, (o.power | 0).toLocaleString())));
-      else rows = list.map((o, i) => { const lv = o.level | 0; return h('div', { class: 'wiv' }, h('em', { class: 'rk' + (i < 3 ? ' r' + (i + 1) : '') }, '#' + (i + 1)), h('div', { class: 'lg' }, '⚔'),
+      else rows = list.map((o, i) => { const lv = o.level | 0; return h('div', { class: 'wiv', onclick: () => { beep(); leagueView(o.id); } }, h('em', { class: 'rk' + (i < 3 ? ' r' + (i + 1) : '') }, '#' + (i + 1)), h('div', { class: 'lg' }, '⚔'),
         h('b', null, o.name, h('small', null, (o.members | 0) + ' members · ' + (lv ? '+' + lv * 10 + '% bonus, necklace 1' + (lv > 1 ? '-' + lv : '') : 'no benefits yet'))), h('em', { class: 'hlv' }, 'Lv ' + lv), h('i', null, (o.power | 0).toLocaleString())); });   // sorted by the server: highest league level first
       const lst = h('div', { class: 'wlst big hof' }, rows);
       const tabs = h('div', { class: 'watabs' }, h('div', { class: 'watb' + (tab === 'players' ? ' on' : ''), onclick: () => { beep(); tab = 'players'; if (!data.players) load('players'); draw(); } }, 'Top Player'),
@@ -1125,7 +1171,7 @@ const OnlineUI = (() => {
           h('div', { style: 'display:flex;gap:8px' },
             own ? h('div', { class: 'wbtn off' }, 'Already in your Bag') : lgLv() < needLv(pick) ? h('div', { class: 'wbtn off' }, 'Needs League Level ' + needLv(pick)) : can ? h('div', { class: 'wbtn', onclick: async () => {
               beep(); if (busy) return; busy = true;
-              try { const j = await lapi('buy', { item: pick }); if (mat) { Mats.add(it, 1); } else { Profile.data || Profile.load(); Profile.addCopy(pick); Profile.save(); } if (data && data.mine) data.mine.contrib = j.contrib; toastMsg(it.name + (mat ? ' x1 is yours!' : ' is in your Bag!')); questEv('league_shop'); pick = null; busy = false; render(); draw(); load(); }
+              try { if (!mat && await waitingInMail(pick)) throw new Error(it.name + ' is already waiting in your envelope.'); const j = await lapi('buy', { item: pick, envelope: true }); if (j.mailed) Live.nudge(); else if (mat) { Mats.add(it, 1); } else { Profile.data || Profile.load(); Profile.addCopy(pick); Profile.save(); } if (data && data.mine) data.mine.contrib = j.contrib; toastMsg(it.name + (j.mailed ? ' is in your envelope. Claim it there.' : mat ? ' x1 is yours!' : ' is in your Bag!')); questEv('league_shop'); pick = null; busy = false; render(); draw(); load(); }
               catch (e) { busy = false; if (e.status === 401) return expired(); toastMsg(e.message || 'Could not buy.'); }
             } }, 'Pay for contribution') : h('div', { class: 'wbtn off' }, 'Need ' + fmtL(cost - have()) + ' more'),
             h('div', { class: 'wbtn red', onclick: () => { beep(); pick = null; render(); } }, 'Cancel')));
@@ -1219,7 +1265,7 @@ const OnlineUI = (() => {
       .then(code => { const s = document.createElement('script'); s.textContent = code + '\n//# sourceURL=' + file; document.head.appendChild(s); }).catch(e => { delete extraDone[file]; throw e; });
   }
   function arenaCtx() {
-    return { root, get player() { return session.player; }, h, beep, toast: toastMsg, robots, robotImg, chatBox: () => chatBox(session.player), back: town, launch: (kind, ret) => { retFn = ret; launch(kind); }, reopenArena: openArena, openIcon: id => iconPop({ id, name: id }), live: Live, info: myInfo, fight: startFight, friends: () => friendList, friendsPop, hall: hallPop, quest: questEv };
+    return { root, get player() { return session.player; }, h, beep, toast: toastMsg, robots, robotImg, chatBox: () => chatBox(session.player), back: town, launch: (kind, ret) => { retFn = ret; launch(kind); }, reopenArena: openArena, openIcon: id => iconPop({ id, name: id }), live: Live, info: myInfo, fight: startFight, friends: () => friendList, friendsPop, hall: hallPop, quest: questEv, playerMenu, buyPotion };
   }
   async function startFight(match, cb) {   // ARENA FIGHT: the real battle between the players of a match (arena_fight.js, downloaded from GitHub like the arena itself)
     if (typeof ArenaFight === 'undefined') await loadExtra('arena_fight.js');
@@ -1250,7 +1296,7 @@ const OnlineUI = (() => {
   let mailN = 0, shopBuyOrig = null;   // mailN = items waiting in the envelope (the server sends it with every live poll)
   function paintMailBadge() {   // the red number on the envelope icon (town + league house icon bars)
     if (!root) return;
-    root.querySelectorAll('.ibar button[aria-label="Mail"],.lgib button[aria-label="Mail"]').forEach(b => {
+    root.querySelectorAll('.ibar button[aria-label="Mail"],.lgib button[aria-label="Mail"],.ibar2 button[aria-label="Mail"]').forEach(b => {
       let i = b.querySelector('.mbadge');
       if (!mailN) { if (i) i.remove(); return; }
       if (!i) { i = h('i', { class: 'mbadge' }); b.append(i); }
@@ -1279,7 +1325,7 @@ const OnlineUI = (() => {
     } catch (e) { }
   });
   function auctionCtx() {
-    return { h, beep, toast: toastMsg, expired, parent: () => root.firstChild, player: () => session.player,
+    return { h, beep, toast: toastMsg, expired, parent: () => root, player: () => session.player,
       badge: n => { mailN = n | 0; paintMailBadge(); }, quest: questEv,
       api: (p, b) => api('/api/' + p, Object.assign({ server: session.player.server || curServer }, myInfo(), b || {}), session.token) };
   }
@@ -1344,13 +1390,32 @@ const OnlineUI = (() => {
       if (!ns || !session) return shopBuyOrig.apply(this, arguments);
       const it = itemById(this.sel); if (!it) return;
       const qty = it.type === 'mat' ? Math.max(1, n | 0) : 1, price = itemPrice(it) * qty, self = this;
-      if (it.potion && Profile.stockOf(it.id) >= POTION_MAX) { Snd.play('dud'); this.msg = 'You already carry ' + POTION_MAX + ' ' + it.name + '.'; this.render(); return; }
-      if (!Wallet.spend(price)) { Snd.play('dud'); return; }
+      if (Wallet.get() < price) { Snd.play('dud'); return; }
       this.msg = 'Sending ' + it.name + ' to your envelope...'; this.render();
-      api('/api/mail/shop', { server: session.player.server || curServer, item: it.id, qty }, session.token)
-        .then(() => { Snd.play('win'); self.msg = 'Bought ' + it.name + (qty > 1 ? ' ×' + qty : '') + '! It is waiting in your envelope (Mail icon in the town).'; self.render(); Live.nudge(); questEv('shop_spend', { amount: price }); })
-        .catch(e => { Wallet.add(price); Snd.play('dud'); self.msg = (e && e.message) || 'Could not send it. Your chips are back.'; self.render(); });
+      sendToEnvelope(it, qty, price)
+        .then(() => { Snd.play('win'); self.msg = 'Bought ' + it.name + (qty > 1 ? ' ×' + qty : '') + '! It is waiting in your envelope (Mail icon in the town).'; self.render(); })
+        .catch(e => { Snd.play('dud'); self.msg = (e && e.message) || 'Could not send it. Your chips are back.'; self.render(); });
     };
+  }
+  async function waitingInMail(id) {   // how many of this item are in the envelope and not claimed yet
+    const j = await api('/api/mail/list', { server: session.player.server || curServer }, session.token);
+    return (j.mail || []).reduce((a, m) => a + (m.kind === 'item' && m.item === id ? m.qty : 0), 0);
+  }
+  let buying = false;
+  async function sendToEnvelope(it, qty, price) {   // chips are taken, the item waits in the envelope; chips come back if it cannot be sent
+    if (buying) throw new Error('Please wait...');
+    buying = true;
+    try {
+      if (it.potion && Profile.stockOf(it.id) + await waitingInMail(it.id) + qty > POTION_MAX) throw new Error('Maximum ' + POTION_MAX + ' ' + it.name + ' (Bag + envelope). Check your envelope.');
+      if (!Wallet.spend(price)) throw new Error('Not enough chips.');
+      try { await api('/api/mail/shop', { server: session.player.server || curServer, item: it.id, qty }, session.token); }
+      catch (e) { Wallet.add(price); throw e; }
+      Live.nudge(); questEv('shop_spend', { amount: price });
+    } finally { buying = false; }
+  }
+  async function buyPotion(it) {   // the ITEM SHOP inside the Arena / Adventure rooms
+    try { await sendToEnvelope(it, 1, itemPrice(it)); try { Snd.play('win'); } catch (e) { } toastMsg(it.name + ' is in your envelope. Tap the Mail icon to claim it.'); }
+    catch (e) { try { Snd.play('dud'); } catch (x) { } if (e.status === 401) return expired(); toastMsg(e.message || 'Could not buy.'); }
   }
   function unpatchShop() { if (shopBuyOrig) { Shop.buy = shopBuyOrig; shopBuyOrig = null; } }
   // The COIN SHOP (profile.js) never puts anything straight into the Bag: after it took the coins it sends the goods here, to the envelope. ready() = you are logged in online.

@@ -215,7 +215,7 @@ const AdvLobbyUI = (() => {
   const ICON_IDS = ['bag', 'friends', 'scroll', 'trophy', 'mail'];
   const iconBar = (x, y, ids, grid, small) => {
     const bar = h('div', { class: 'ibar2' + (grid ? ' g' : '') + (small ? ' s' : ''), style: `left:${x}px;top:${y}px` });
-    for (const id of ids) bar.append(h('button', { onclick: () => { C.beep(); iconAction(id); } }, h('img', { src: 'assets/online/i_' + id + '.webp', alt: id })));
+    for (const id of ids) bar.append(h('button', { 'aria-label': id === 'mail' ? 'Mail' : id, onclick: () => { C.beep(); iconAction(id); } }, h('img', { src: 'assets/online/i_' + id + '.webp', alt: id })));
     return bar;
   };
   function iconAction(id) {
@@ -249,7 +249,7 @@ const AdvLobbyUI = (() => {
   const sigOf = () => {
     const r = S.my, mem = m => [m.id, m.lv, m.power, m.ready ? 1 : 0, m.host ? 1 : 0, m.robot, m.weapon && m.weapon.name, m.weapon && m.weapon.lv].join(':');
     if (S.view === 'lobby') return JSON.stringify([S.online.map(o => o.id + ':' + o.lv), S.rooms.slice(0, 30).map(x => [x.id, x.map, x.diff, x.state, x.members.map(mem)])]);
-    if (S.view === 'room' && r) return JSON.stringify([r.id, r.map, r.diff, r.state, r.hostId, r.next && r.next.stage, r.members.map(mem), S.online.map(o => o.id + ':' + o.lv)]);
+    if (S.view === 'room' && r) return JSON.stringify([POTION_ITEMS.map(i => Profile.stockOf(i.id)), r.id, r.map, r.diff, r.state, r.hostId, r.next && r.next.stage, r.members.map(mem), S.online.map(o => o.id + ':' + o.lv)]);
     return '';
   };
   function repaint() { const s = sigOf(); if (s && s !== S.sig) { if (S.view === 'lobby') lobby(); else if (S.view === 'room') room(); } }
@@ -281,7 +281,7 @@ const AdvLobbyUI = (() => {
       // below it: the empty black list = who is online
       h('div', { class: 'abs ins', style: 'left:638px;top:284px;width:314px;height:194px' }),
       h('div', { class: 'abs hd', style: 'left:654px;top:293px' }, 'ONLINE PLAYERS  (' + (others.length + 1) + ')'),
-      (() => { const l = h('div', { class: 'lst', style: 'left:650px;top:312px;width:292px;height:160px' }); l.append(h('div', { class: 'it me' }, h('span', null, p.name), h('span', null, 'Lv ' + p.lv))); for (const o of others) l.append(h('div', { class: 'it', onclick: () => C.toast(o.name + '  |  Lv ' + o.lv) }, h('span', null, o.name), h('span', null, 'Lv ' + o.lv))); return l; })()
+      (() => { const l = h('div', { class: 'lst', style: 'left:650px;top:312px;width:292px;height:160px' }); l.append(h('div', { class: 'it me' }, h('span', null, p.name), h('span', null, 'Lv ' + p.lv))); for (const o of others) l.append(h('div', { class: 'it', onclick: () => C.playerMenu(o) }, h('span', null, o.name), h('span', null, 'Lv ' + o.lv))); return l; })()
     );
     // room list: the maps the players created, with how many are inside (n/4)
     const grid = h('div', { class: 'rcg', style: 'left:22px;top:84px;width:584px;height:180px' });
@@ -356,8 +356,7 @@ const AdvLobbyUI = (() => {
       const buy = h('div', { class: 'tile buy', style: `left:${728 + i * 108}px;top:192px;height:92px` }, h('img', { src: it.img, alt: '' }), h('span', null, it.name), h('b', null, itemPrice(it).toLocaleString() + ' chips'), h('span', { style: 'color:#7dff7a;font-weight:800' }, own >= POTION_MAX ? 'MAX' : 'BUY'));
       buy.onclick = () => {
         if (Profile.stockOf(it.id) >= POTION_MAX) { try { Snd.play('dud'); } catch (e) { } return C.toast('You already carry ' + POTION_MAX + ' ' + it.name + '.'); }
-        if (!Wallet.spend(itemPrice(it))) { try { Snd.play('dud'); } catch (e) { } return C.toast('Not enough chips.'); }
-        Profile.addStock(it.id, 1); try { Snd.play('win'); } catch (e) { } room();
+        Promise.resolve(C.buyPotion(it)).then(() => { if (el.isConnected && S.view === 'room') room(); });   // goes to the envelope
       }; st.append(buy);
     });
     st.append(h('div', { class: 'abs', style: 'left:716px;top:298px;width:236px;text-align:center;font:700 13px var(--body,sans-serif);color:#ffd34a' }, 'Chips: ' + Wallet.get().toLocaleString()));
@@ -371,7 +370,7 @@ const AdvLobbyUI = (() => {
     else st.append(btn(mine && mine.ready ? 'CANCEL' : 'READY', 570, 458, 138, 64, () => { if (!M) return C.toast('Wait for the host to choose a map.'); act('ready', { ready: !(mine && mine.ready) }); }, mine && mine.ready ? '' : 'rd'));
     // ONLINE PLAYERS (same list as the lobby) + the icon row under it
     st.append(h('div', { class: 'abs ins', style: 'left:712px;top:318px;width:240px;height:160px' }), h('div', { class: 'abs hd', style: 'left:726px;top:326px' }, 'ONLINE PLAYERS  (' + S.online.length + ')'));
-    { const l = h('div', { class: 'lst', style: 'left:722px;top:346px;width:222px;height:126px' }); for (const o of S.online) l.append(h('div', { class: 'it' + (o.id === me().id ? ' me' : ''), onclick: () => { if (o.id !== me().id) C.toast(o.name + '  |  Lv ' + o.lv); } }, h('span', null, o.name), h('span', null, 'Lv ' + o.lv))); st.append(l); }
+    { const l = h('div', { class: 'lst', style: 'left:722px;top:346px;width:222px;height:126px' }); for (const o of S.online) l.append(h('div', { class: 'it' + (o.id === me().id ? ' me' : ''), onclick: () => { C.playerMenu(o); } }, h('span', null, o.name), h('span', null, 'Lv ' + o.lv))); st.append(l); }
     st.append(iconBar(712, 490, ICON_IDS, false, true));
     mount(st); S.sig = sigOf();
   }
