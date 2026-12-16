@@ -1599,11 +1599,20 @@ const ZS_TW = {"13-14":21,"14-15":22,"15-16":23,"16-17":24,"0-1":25,"1-2":26,"2-
     return false;
   };
 
+  // ---- 4TH-TURN SKILL TARGET (Zeus storm / Reaper volcano / Lava Hound rocks): where the boss goes. The skill only reaches about BOSS_FOCUS_SPAN px around him, so:
+  //  players close together = he goes to the middle of them (as before); players spread far apart (one in each far corner) = he picks the NEAREST player (and a 2nd one only if that one is also inside the reach) and goes there ----
+  const BOSS_FOCUS_SPAN = 800;   // TUNE: widest gap (px) between the leftmost and rightmost player he will still try to cover together
+  const bossFocusX = (w, xs) => {
+    const s = xs.slice().sort((a, b) => Math.abs(a - w.x) - Math.abs(b - w.x)); let lo = s[0], hi = s[0];
+    for (let i = 1; i < s.length; i++) { const l = Math.min(lo, s[i]), h = Math.max(hi, s[i]); if (h - l <= BOSS_FOCUS_SPAN) { lo = l; hi = h; } }
+    return (lo + hi) / 2;
+  };
+
   const _zfl = BOSS3.s_zfloat;
   BOSS3.s_zfloat = function (w, S) {   // 0) FIRST he walks to the middle of the players, 1) then the float + storm
     if (S.mv !== 2) {
       if (S.mv == null) {
-        const xs = this.foes(w).map(p => p.x); S.mv = xs.length ? 1 : 2; if (!xs.length) S.t0 = S.t - 1; S.tx = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : w.x; S.stuck = 0; S.wt = 0;
+        const xs = this.foes(w).map(p => p.x); S.mv = xs.length ? 1 : 2; if (!xs.length) S.t0 = S.t - 1; S.tx = xs.length ? bossFocusX(w, xs) : w.x; S.stuck = 0; S.wt = 0;
         if (S.mv === 1) showBanner('⚡ ' + w.name + ' strides to the middle of you!', '#9fe4ff');
       }
       if (S.mv === 1) {
@@ -2306,7 +2315,7 @@ const RP_CUT_END = 224;       // frames the "TIME TO DIE" cutscene lasts (~3.7 s
     s_rp_volcano(w, S) {
       const t = S.t, INTRO = 48, OUTRO = 56;
       if (t === 1) {
-        S.from = idle(w); S.ph = 'up'; S.u = 0; const fxs = BOSS3.foes(w).map(p => p.x), tx = clamp(fxs.length ? (Math.min(...fxs) + Math.max(...fxs)) / 2 : WORLD_W / 2, 200, WORLD_W - 200), gt = groundTop(tx);
+        S.from = idle(w); S.ph = 'up'; S.u = 0; const fxs = BOSS3.foes(w).map(p => p.x), tx = clamp(fxs.length ? bossFocusX(w, fxs) : WORLD_W / 2, 200, WORLD_W - 200), gt = groundTop(tx);
         S.tx = tx; S.tf = clamp(w.y - (gt == null ? w.y : gt) + RP_VOL_H, 200, 560); S.dur = clamp(Math.hypot(tx - w.x, S.tf - (w.flyOff || 0)) / 14, 36, 80);
         showBanner('⚠ ' + w.name + ' rises to the sky - AURA VOLCANO!', '#c58bff'); Snd.play('freeze', .6); G.rpv = G.rpv || [];
       }
@@ -2441,6 +2450,14 @@ const RP_CUT_END = 224;       // frames the "TIME TO DIE" cutscene lasts (~3.7 s
   const _as = BOSS3.assets; BOSS3.assets = function (st) {
     if (Assets.fx) Assets.fx.rp_scream_wave = WAVE_FX; const pre = p => loadImage(p).then(im => (im && im.decode ? im.decode().catch(() => { }) : 0)).catch(() => { });   // load AND decode now, so nothing hitches the first time it is drawn
     return _as.call(this, st).concat([pre(RP_ACT), pre(RP_BURST), pre(RP_ORB), pre(RP_WAVE), pre(RP_LET), pre(RP_SUB), pre(RP_VIG), pre('fx/b3_ghost_boom.webp'), pre('fx/b3_slash.webp'), pre('fx/spark_hit.webp')]); };
+  // ---- 4TH-TURN SKILL TARGET (Zeus storm / Reaper volcano / Lava Hound rocks): where the boss goes. The skill only reaches about BOSS_FOCUS_SPAN px around him, so:
+  //  players close together = he goes to the middle of them (as before); players spread far apart (one in each far corner) = he picks the NEAREST player (and a 2nd one only if that one is also inside the reach) and goes there ----
+  const BOSS_FOCUS_SPAN = 800;   // TUNE: widest gap (px) between the leftmost and rightmost player he will still try to cover together
+  const bossFocusX = (w, xs) => {
+    const s = xs.slice().sort((a, b) => Math.abs(a - w.x) - Math.abs(b - w.x)); let lo = s[0], hi = s[0];
+    for (let i = 1; i < s.length; i++) { const l = Math.min(lo, s[i]), h = Math.max(hi, s[i]); if (h - l <= BOSS_FOCUS_SPAN) { lo = l; hi = h; } }
+    return (lo + hi) / 2;
+  };
   console.log('reaper.js loaded - Death Reaper: new sprites, fly + scythe attack (then a random spot in the air), scream shockwave, aura volcano, rises again (TIME TO DIE)');
 })();
 ;
@@ -2978,7 +2995,7 @@ const LR_UP = 80, LR_DOWN = 60;   // frames to power up / to power down
     const t = S.t, c = B3_BY_KIND[w.rob.b3] || {}, home = c.fly || 120;
     if (t === 1) {
       const xs = this.foes(w).map(p => p.x);
-      S.tx = clamp(xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : w.x, edgeLo(60), edgeHi(60)); S.ph = 0;   // FIX: he can fly to the very corners now (it was 200 .. WORLD_W - 200, so a player in the corner never got the rocks)
+      S.tx = clamp(xs.length ? bossFocusX(w, xs) : w.x, edgeLo(60), edgeHi(60)); S.ph = 0;   // FIX: he can fly to the very corners now (it was 200 .. WORLD_W - 200, so a player in the corner never got the rocks)
        S.n = 0; S.next = 0; S.last = 0;
       w.lhP = 0; w.lhB = 0; w.flyGoal = LR_HOVER; w.bobBase = LR_HOVER;
       showBanner('🔥 ' + w.name + ' flies above you and powers up!', '#ff9a3a');
@@ -3083,6 +3100,14 @@ const LR_UP = 80, LR_DOWN = 60;   // frames to power up / to power down
     f = Math.max(0, Math.min(15, f)); const i = Math.floor(f), fr = f - i, j = Math.min(15, i + 1);
     oneF(ctx, img, i, alpha, tint); if (fr > .03 && j !== i) oneF(ctx, img, j, alpha * fr, tint); ctx.globalAlpha = 1;
   }
+  // ---- 4TH-TURN SKILL TARGET (Zeus storm / Reaper volcano / Lava Hound rocks): where the boss goes. The skill only reaches about BOSS_FOCUS_SPAN px around him, so:
+  //  players close together = he goes to the middle of them (as before); players spread far apart (one in each far corner) = he picks the NEAREST player (and a 2nd one only if that one is also inside the reach) and goes there ----
+  const BOSS_FOCUS_SPAN = 800;   // TUNE: widest gap (px) between the leftmost and rightmost player he will still try to cover together
+  const bossFocusX = (w, xs) => {
+    const s = xs.slice().sort((a, b) => Math.abs(a - w.x) - Math.abs(b - w.x)); let lo = s[0], hi = s[0];
+    for (let i = 1; i < s.length; i++) { const l = Math.min(lo, s[i]), h = Math.max(hi, s[i]); if (h - l <= BOSS_FOCUS_SPAN) { lo = l; hi = h; } }
+    return (lo + hi) / 2;
+  };
   console.log('lavahound.js loaded - new Lava Hound sprites + muzzle flame/smoke active');
 })();
 ;
