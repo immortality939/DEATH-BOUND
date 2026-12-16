@@ -3,7 +3,7 @@
    ENVELOPE: nothing goes straight into the Bag any more. Bought items (Shop + Auction), the chips of a sale and returned items wait here.
              Tap one -> picture + description + Claim button -> Claim puts it in your Bag (or the chips in your wallet).
    ITEM OFFERS (TradeUI, bottom of this file): Friend List > tap a friend > Send Items. The sender drags items from his Bag into an envelope, puts a price (chips / coins / 0) on each,
-   and sends. The friend finds them in his ENVELOPE: tap an offer = it opens + 180 s timer, then Claim (pay) or Cancel. Cancel / time out = the item goes back to the SENDER'S envelope; payment goes to the sender's envelope.
+   and sends. The friend finds them in his ENVELOPE: the 180 s start the moment the sender presses Send; tap an offer, then Claim (pay) or Cancel. Cancel / time out = the item goes back to the SENDER'S envelope; payment goes to the sender's envelope.
    Server calls (server.js): /api/auction/list|post|buy|cancel   /api/mail/list|claim|shop   /api/trade/send|list|open|claim|cancel     Tables: supabase_auction.sql, supabase_trade.sql
    ctx (from online_v2.js): { h, beep, toast, api(path, body), expired(), parent(), badge(n), player() } */
 'use strict';
@@ -238,11 +238,11 @@ const MailUI = (() => {
     let offers = [], osel = null, tk = null; const dl = {}, lapsed = new Set();   // item offers from friends: dl[id] = the moment (phone clock) the 180 s are over
     const close = () => { clearInterval(tm); clearInterval(tk); if (box) box.remove(); };
     const mmss = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-    const live = () => offers.filter(o => !(o.opened && dl[o.id] != null && dl[o.id] <= Date.now()));   // an offer whose time is over is already on its way back to the sender
+    const live = () => offers.filter(o => !(dl[o.id] != null && dl[o.id] <= Date.now()));   // an offer whose time is over is already on its way back to the sender
     const list = h('div', { class: 'wlst au-mlist' });   // NOT 'big': the generic .big picture rule squeezed this list into a narrow strip
     const load = async () => {
       try { const j = await ctx.api('mail/list'); mail = j.mail || []; err = ''; } catch (e) { if (e.status === 401) return ctx.expired(); err = e.message || 'Could not open the envelope.'; }
-      try { const j = await ctx.api('trade/list'); offers = j.offers || []; const now = Date.now(); for (const o of offers) { if (o.left != null) dl[o.id] = now + o.left * 1000; else delete dl[o.id]; } } catch (e) { if (e.status === 401) return ctx.expired(); offers = []; }   // an old server without /api/trade: no offers, the envelope still works
+      try { const j = await ctx.api('trade/list'); offers = j.offers || []; const now = Date.now(); for (const o of offers) { dl[o.id] = now + (o.left | 0) * 1000; } } catch (e) { if (e.status === 401) return ctx.expired(); offers = []; }   // an old server without /api/trade: no offers, the envelope still works
       if (mail) ctx.badge(mail.length + live().length);
       if (sel && mail && !mail.some(m => m.id === sel)) sel = null;
       if (osel && !offers.some(o => o.id === osel)) osel = null;
@@ -285,14 +285,10 @@ const MailUI = (() => {
       else ctx.toast('Claimed ' + n + (n === 1 ? ' envelope' : ' envelopes') + ((chips || coinsN) ? ' (' + [chips ? '+' + H.fmt(chips) + ' chips' : '', coinsN ? '+' + H.fmt(coinsN) + ' coins' : ''].filter(Boolean).join(', ') + ')' : '') + '!' + (skipped ? ' ' + skipped + ' did not fit in your Bag: make space, then press Claim All again.' : ''));
       load();
     }
-    // ---- item offers from friends: tap = open (180 s start), then Claim (pay) or Cancel (back to the sender) ----
+    // ---- item offers from friends: 180 s run from the moment it was sent; tap one, then Claim (pay) or Cancel (back to the sender) ----
     async function openOffer(o) {
       if (busy) return; if (osel === o.id) { osel = null; return draw(); }
-      if (o.opened) { osel = o.id; return draw(); }
-      busy = true;
-      try { const j = await ctx.api('trade/open', { id: o.id }); Object.assign(o, j.offer); if (o.left != null) dl[o.id] = Date.now() + o.left * 1000; osel = o.id; }
-      catch (e) { H.fail(e); }
-      busy = false; load();
+      osel = o.id; draw();
     }
     async function claimOffer(o) {
       if (busy) return; const it = H.IT(o.item); if (!it) return ctx.toast('Unknown item. Update the game first.');
@@ -315,11 +311,11 @@ const MailUI = (() => {
       busy = false; load();
     }
     function offerRow(o) {
-      const it = H.IT(o.item), open_ = osel === o.id && o.opened, free = !(o.price > 0);
+      const it = H.IT(o.item), open_ = osel === o.id, free = !(o.price > 0);
       const pic = it && it.img ? h('img', { src: it.img, alt: '' }) : h('div', { class: 'lg' }, '?');
       const nm = it ? it.name + (o.lvl > 0 ? ' +' + o.lvl : '') + (o.qty > 1 ? ' \u00d7' + H.fmt(o.qty) : '') : 'Unknown item';
       const r = h('div', { class: 'wiv' + (open_ ? ' sel' : ''), onclick: () => { ctx.beep(); openOffer(o); } }, pic,
-        h('b', null, 'From ' + o.from, h('small', null, nm + (o.opened ? '' : ' \u00b7 tap to open (180 s to claim)'))),
+        h('b', null, 'From ' + o.from, h('small', null, nm + ' \u00b7 ', h('span', { class: 'au-cd', 'data-rcd': o.id }, mmss(Math.max(0, Math.ceil(((dl[o.id] || 0) - Date.now()) / 1000)))))),
         h('i', null, free ? 'Free' : [H.curImg(o.cur), ' ' + H.fmt(o.price)]));
       if (!open_) return h('div', { class: 'au-mrow' }, r);
       const have = H.haveCur(o.cur), left = Math.max(0, Math.ceil(((dl[o.id] || 0) - Date.now()) / 1000));
@@ -334,9 +330,9 @@ const MailUI = (() => {
     const tick = () => {   // the countdown of the open offer; when the time is over the item is already on its way back to the sender
       const now = Date.now(); let over = false;
       for (const o of offers) {
-        if (!o.opened || dl[o.id] == null) continue;
-        const s = Math.max(0, Math.ceil((dl[o.id] - now) / 1000)), el = list.querySelector('[data-cd="' + o.id + '"]');
-        if (el) { el.textContent = mmss(s); el.classList.toggle('au-warn', s <= 30); }
+        if (dl[o.id] == null) continue;
+        const s = Math.max(0, Math.ceil((dl[o.id] - now) / 1000));
+        for (const el of list.querySelectorAll('[data-cd="' + o.id + '"],[data-rcd="' + o.id + '"]')) { el.textContent = mmss(s); el.classList.toggle('au-warn', s <= 30); }
         if (s <= 0 && !lapsed.has(o.id)) { lapsed.add(o.id); over = true; }
       }
       if (over) { ctx.toast('Time ran out. The item went back to the sender.'); osel = null; draw(); setTimeout(() => { if (box && box.isConnected) load(); }, 1500); }
@@ -460,7 +456,7 @@ const TradeUI = (() => {
     }
     const title = h('div', { class: 'lgtitle' }, h('span', null, 'Send Items to ' + to.name), h('div', { class: 'lgx wbtn', onclick: () => { ctx.beep(); close(); } }, 'X'));
     box = h('div', { class: 'pop wood', style: 'z-index:70', onclick: e => { if (e.target === box) close(); } }, h('div', { class: 'wpnl lgw au-c', style: 'width:min(700px,98vw)' }, title,
-      h('p', { class: 'au-mhint' }, 'Drag your items into the envelope, then choose chips or coins and a price for each one (0 = free). ' + to.name + ' opens his envelope and has 180 seconds to pay and claim. If he cancels or the time runs out, the item comes back to your envelope.'),
+      h('p', { class: 'au-mhint' }, 'Drag your items into the envelope, then choose chips or coins and a price for each one (0 = free). ' + to.name + ' has 180 seconds from the moment you press Send to pay and claim. If he cancels or the time runs out, the item comes back to your envelope.'),
       h('div', { class: 'tr-wrap' }),
       h('div', { class: 'au-acts', style: 'position:static;background:none' }, h('div', { class: 'wbtn tr-send off', onclick: () => { ctx.beep(); send(); } }, 'Send'), h('div', { class: 'wbtn red', onclick: () => { ctx.beep(); close(); } }, 'Close'))));
     t.append(box); draw();
