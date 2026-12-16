@@ -279,9 +279,10 @@ const ENEMY_DMG = 2;   // extra damage multiplier for the normal (non-boss) stag
 const STAGE_DMG_UP = [2, 3, 4];   // normal (non-boss) stages only, per difficulty: NORMAL +100% damage, HARD +200%, HEROIC +300%. [1, 1, 1] = old damage.
 const mapDmgUp = () => 1.1 + 0.09 * (typeof Adventure !== 'undefined' ? Adventure.mi | 0 : 0);   // normal stages only: map 1 +10%, then +9% per map ... map 11 +100%
 const BOSS_DMG_STEP = [0.1, 0.2, 0.3];   // boss stages (boss + its small enemies), extra damage on map 1 for NORMAL / HARD / HEROIC; each next map adds 0.9 of this, so map 11 = +100% / +200% / +300%
-const bossDmgUp = () => { const A = typeof Adventure !== 'undefined' ? Adventure : null; return 1 + BOSS_DMG_STEP[A ? A.diff | 0 : 0] * (1 + 0.9 * (A ? A.mi | 0 : 0)); };
-const BOSS_HP_UP = 1.2;   // every boss has +20% health on all difficulties
-const needUp = (mi, d) => Math.pow(BOSS_HP_UP * (1 + BOSS_DMG_STEP[d | 0] * (1 + 0.9 * mi)), 1.2);   // Power needed also counts the extra boss health and damage (same formula: health x damage, to the power 1.2)
+const bossDmgUp = () => { const A = typeof Adventure !== 'undefined' ? Adventure : null; return BOSS_DMG_ALL * (1 + BOSS_DMG_STEP[A ? A.diff | 0 : 0] * (1 + 0.9 * (A ? A.mi | 0 : 0))); };
+const BOSS_DMG_ALL = 1.38;   // = 1.2 x 1.15: every boss deals +20% damage, then +15% (all maps, all difficulties)
+const BOSS_HP_UP = 2.106;   // = 1.2 x 1.3 x 1.35: every boss has +20% health, then +30%, then +35% (all difficulties)
+const needUp = (mi, d) => Math.pow(BOSS_HP_UP * BOSS_DMG_ALL * (1 + BOSS_DMG_STEP[d | 0] * (1 + 0.9 * mi)), 1.2);   // Power needed also counts the extra boss health and damage (same formula: health x damage, to the power 1.2)
 const COOP_HP_FULL = 4 / 3;   // ONLINE: every enemy and boss always has this x the table HP (the 4-player value) no matter how many players are in the room. Used by coop_server.js, the lobby boss HP and Power needed.
 const BOSS_HP_MULT = 0.5;   // every boss (both bosses, all maps, NORMAL / HARD / HEROIC) AND the small minions summoned in boss stages have HALF health. 1 = old health. Also used by summonMinions in world.js.
 const BOSS_HP_CUT = 0.7475;   /* = 0.65 x 1.15 (+15% boss health) */   // every BOSS has 35% less health on top of BOSS_HP_MULT (stage enemies and the minions are NOT changed). 1 = off. Used by eHp, so the lobby HP line, the stage info and Power needed follow it.

@@ -70,7 +70,7 @@ const KK_T_ROAR = [[0, KK.JUMP + 5], [4, KK.JUMP + 6], [10, KK.JUMP + 6], [18, K
 
   // the boss weapon is part of the damage numbers only (nothing is drawn / shot)
   SIG_WMETA['C18_Kong_Smash'] = { muzzle: [170, 128], bbox: [0, 0, 1, 1] };
-  if (!WEAPONS.find(x => x.id === 'C18_Kong_Smash')) WEAPONS.push(CBOSS_W('C18_Kong_Smash', 'boss_kingkong', 'Kong Smash', 'Runs, leaps on a player and smashes the ground (twice on every 2nd turn). Every 3rd turn: a roar shockwave.', { dmg: 58, blast: 40, knock: 4, ss: 1, hit: 'explosion_small', hs: 1.0, snd: 'boom' }));
+  if (!WEAPONS.find(x => x.id === 'C18_Kong_Smash')) WEAPONS.push(CBOSS_W('C18_Kong_Smash', 'boss_kingkong', 'Kong Smash', 'Runs, leaps on a player and smashes the ground (twice on every 2nd turn). Every 3rd turn: a roar shockwave.', { dmg: 85, blast: 40, knock: 4, ss: 1, hit: 'explosion_small', hs: 1.0, snd: 'boom' }));
   const wd = WEAPONS.find(x => x.id === 'C18_Kong_Smash'); if (wd) wd.art = 'M0_Blank';
 
   // ---------- Ember Forge: HEROIC last boss = King Kong (replaces the Cinder Drake on HEROIC only) ----------
