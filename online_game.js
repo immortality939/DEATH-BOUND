@@ -1399,6 +1399,11 @@ const OnlineUI = (() => {
       const it = itemById(this.sel); if (!it) return;
       const qty = it.type === 'mat' ? Math.max(1, n | 0) : 1, price = itemPrice(it) * qty, self = this;
       if (Wallet.get() < price) { Snd.play('dud'); return; }
+      if (it.potion) {   // Heal / Team Heal go STRAIGHT into your Bag (Profile > Items), no envelope
+        try { buyPotionNow(it); Snd.play('win'); this.msg = 'Bought ' + it.name + '! It is in your Bag (Profile > Items).'; }
+        catch (e) { Snd.play('dud'); this.msg = (e && e.message) || 'Could not buy.'; }
+        this.render(); return;
+      }
       this.msg = 'Sending ' + it.name + ' to your envelope...'; this.render();
       sendToEnvelope(it, qty, price)
         .then(() => { Snd.play('win'); self.msg = 'Bought ' + it.name + (qty > 1 ? ' ×' + qty : '') + '! It is waiting in your envelope (Mail icon in the town).'; self.render(); })
@@ -1421,9 +1426,15 @@ const OnlineUI = (() => {
       Live.nudge(); questEv('shop_spend', { amount: price });
     } finally { buying = false; }
   }
-  async function buyPotion(it) {   // the ITEM SHOP inside the Arena / Adventure rooms
-    try { await sendToEnvelope(it, 1, itemPrice(it)); try { Snd.play('win'); } catch (e) { } toastMsg(it.name + ' is in your envelope. Tap the Mail icon to claim it.'); }
-    catch (e) { try { Snd.play('dud'); } catch (x) { } if (e.status === 401) return expired(); toastMsg(e.message || 'Could not buy.'); }
+  function buyPotionNow(it) {   // Heal / Team Heal: chips are taken and the item goes DIRECTLY into the Bag (max POTION_MAX of each), no envelope
+    if (Profile.stockOf(it.id) >= POTION_MAX) throw new Error('You already carry ' + POTION_MAX + ' ' + it.name + '.');
+    const price = itemPrice(it);
+    if (!Wallet.spend(price)) throw new Error('Not enough chips.');
+    Profile.addStock(it.id, 1); questEv('shop_spend', { amount: price });
+  }
+  async function buyPotion(it) {   // the ITEM SHOP inside the Arena / Adventure rooms: the item goes straight into your Bag
+    try { buyPotionNow(it); try { Snd.play('win'); } catch (e) { } toastMsg(it.name + ' added to your Bag.'); }
+    catch (e) { try { Snd.play('dud'); } catch (x) { } toastMsg((e && e.message) || 'Could not buy.'); }
   }
   function unpatchShop() { if (shopBuyOrig) { Shop.buy = shopBuyOrig; shopBuyOrig = null; } }
   // The COIN SHOP (profile.js) never puts anything straight into the Bag: after it took the coins it sends the goods here, to the envelope. ready() = you are logged in online.
