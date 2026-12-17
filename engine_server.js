@@ -1365,7 +1365,10 @@ function startFire(power) {
     case 'shot': case 'timed': {
       if (wd.volley) { G.volley = { wd, left: wd.volley.count, gap: 0, power }; break; }
       if (wd.mythic && G.powShot) { G.volley = { wd, left: MYTH_VOLLEY.count, gap: 0, power, vo: MYTH_VOLLEY, mul: MYTH_POW_SHARE }; break; }   // Mythical weapon + POW: 3 shots 100 ms apart, each 40% of the POW damage
-      const pr = wd.proj; const sp = launchShot(w, wd, power); Snd.play(pr.snd); if (wd.type === 'shot' && pr.hit) { } G.burst = null; G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; break;
+      const pr = wd.proj; const sp = launchShot(w, wd, power); Snd.play(pr.snd); if (wd.type === 'shot' && pr.hit) { } G.burst = null;
+      if (G.multiShot > 1 && !wd.volley && !wd.mythic) { G.multiQueue = { wd, left: G.multiShot - 1, gap: 60, power }; G.multiShot = 0; syncMultiBtns(); }
+      else { G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; }
+      break;
     }
     case 'place': placeItem(w, wd); Snd.play(wd.proj.placeSnd || 'jump'); G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; break;
     case 'beam': fireBeam(w, wd); G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; break;
@@ -1376,6 +1379,13 @@ function startFire(power) {
 }
 function updateShooting() {
   const w = G.activeWorm, wd = curWeapon();
+  if (G.multiQueue) {
+    const q = G.multiQueue;
+    if (q.gap > 0) q.gap--;
+    else if (q.left > 0) { launchShot(w, q.wd, q.power); Snd.play(q.wd.proj.snd); q.left--; q.gap = 60; }
+    if (q.left <= 0) { G.multiQueue = null; G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; }
+    return;
+  }
   if (G.volley) {   // cannon / missile tech: one projectile at a time, each with recoil
     const v = G.volley, vo = v.vo || v.wd.volley; if (v.gap > 0) v.gap--; else if (v.left > 0) {
       const d = aimDir(w);
@@ -1464,6 +1474,7 @@ function carveSpawn(x, y, sc = 1) { /* make sure spawn has room above */ const h
 // ---------------- turn flow ----------------
 function nextAliveTeam(from) { const n = G.teams.length; for (let i = 1; i <= n; i++) { const t = (from + i) % n; if (teamAlive(t)) return t; } return -1; }
 function startTurn() {
+  G.multiShot = 0; G.multiQueue = null;
   G.winner = null;
   const alive = G.teams.filter(t => teamAlive(t.idx)); if (alive.length <= 1 || new Set(alive.map(t => sideOf(t.idx))).size <= 1) { endGame(alive[0]); return; }   // Arena: the fight is over when only ONE SIDE is left
   let w, t;
@@ -1767,10 +1778,13 @@ function updateGame() {
         else if (C.firePressed) { startFire(1); }
       } else if (C.firePressed) startFire(1);
     }
+function syncMultiBtns(){ const a=$('m1btn'), b=$('m2btn'); if(a) a.classList.toggle('on', G.multiShot===2); if(b) b.classList.toggle('on', G.multiShot===3); }
+    if (C.m1Pressed) { G.multiShot = G.multiShot === 2 ? 0 : 2; C.m1Pressed = false; syncMultiBtns(); }
+    if (C.m2Pressed) { G.multiShot = G.multiShot === 3 ? 0 : 3; C.m2Pressed = false; syncMultiBtns(); }
     C.firePressed = false;
     if (G.phase === 'aim') { G.timer--; if (G.timer <= 0) { G.charging = false; endTurnNow(); } if (G.timer % 60 === 0 && G.timer <= 300 && G.timer > 0) Snd.play('tick'); }
     else if (G.phase === 'retreat') { G.timer--; if (G.timer <= 0) endTurnNow(); }
-    else if (G.phase === 'shooting') { updateShooting(); if (++G.shootT > 1500) { G.burst = null; G.volley = null; G.flameT = 0; G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; } }
+    else if (G.phase === 'shooting') { updateShooting(); if (++G.shootT > 1500) { G.burst = null; G.volley = null; G.multiQueue = null; G.flameT = 0; G.phase = 'retreat'; G.timer = RETREAT_TIME * 60; } }
     else if (G.phase === 'settle') { G.settleT++; if (G.settleT > 50 && settled()) { startTurn(); } else if (G.settleT > 420) { for (const wm of G.worms) if (wm.state === 'air') rescueWorm(wm); if (!G.projs.some(p => !p.dead && p.kind === 'shot') || G.settleT > 7200) { G.projs = G.projs.filter(p => p.kind === 'mine'); G.burst = null; G.volley = null; G.flameT = 0; if (G.settleT > 480) startTurn(); } } }   // a shot still flying is NEVER removed after 7 s any more (a very high angle shot needs ~7 s to come down): the turn waits for it (2 min safety cap only)
     if (!G.swarm && (w.state === 'dead' || w.state === 'drown')) { if (G.phase === 'aim' || G.phase === 'retreat' || G.phase === 'shooting') { G.burst = null; G.volley = null; G.flameT = 0; G.phase = 'settle'; G.settleT = 0; } }
     // aim weapon rotates only when grounded; sprite frame
@@ -2981,7 +2995,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { In.fast = e.shiftKey; if (KEYMAP[e.code]) In[KEYMAP[e.code]] = false; else if (e.code === 'Space') In.fire = false; });
 addEventListener('blur', () => { In.left = In.right = In.up = In.down = In.fire = false; });
 document.querySelectorAll('.tb').forEach(b => {
-  const k = b.dataset.k, down = e => { e.preventDefault(); Snd.init(); b.classList.add('dn'); if (k === 'fire') { if (!In.fire) In.firePressed = true; In.fire = true; } else if (k === 'jump') In.jump = true; else if (k === 'flip') In.flip = true; else In[k] = true; }, up = e => { e.preventDefault(); b.classList.remove('dn'); if (k === 'fire') In.fire = false; else if (k !== 'jump' && k !== 'flip') In[k] = false; };
+  const k = b.dataset.k, down = e => { e.preventDefault(); Snd.init(); b.classList.add('dn'); if (k === 'fire') { if (!In.fire) In.firePressed = true; In.fire = true; } else if (k === 'jump') In.jump = true; else if (k === 'flip') In.flip = true; else if (k === 'm1') In.m1Pressed = true; else if (k === 'm2') In.m2Pressed = true; else In[k] = true; }, up = e => { e.preventDefault(); b.classList.remove('dn'); if (k === 'fire') In.fire = false; else if (k !== 'jump' && k !== 'flip') In[k] = false; };
   b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
 });
 function healWd() { return WEAPONS.find(w => w.heal); }
