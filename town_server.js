@@ -540,15 +540,16 @@ const Profile = {
     Wallet.add(v); this.ensureWeapon(); this.save(); return v;
   },
   sellAsk: null,
+  sellRisk(id) { const D = this.data || this.load(); if (D.up && D.up[id] > 0) return true; for (const r in D.eq) for (const k in D.eq[r]) if (D.eq[r][k] === id) return true; return false; },   // equipped or upgraded
   sellBtn(it) {
     const v = this.sellValue(it); if (this.sellAsk && this.sellAsk !== it.id) this.sellAsk = null;
-    const last = this.copies(it.id) <= 1; if (v <= 0 || (last && it.sig && this.data.sigSold && this.data.sigSold[baseId(it.id)])) return '';
+    const last = this.copies(it.id) <= 1, risk = this.sellRisk(it.id); if (v <= 0 || (last && it.sig && this.data.sigSold && this.data.sigSold[baseId(it.id)])) return '';
     const ask = this.sellAsk === it.id;
-    return `<button class="btn sm ${ask ? '' : 'alt'}" data-act="sell">${ask ? 'Tap again: sell for ' : 'Sell for '}${v.toLocaleString()} chips${last ? ' (last copy)' : ''}</button>`;
+    return `<button class="btn sm ${ask ? '' : 'alt'}" data-act="sell">${ask ? 'Tap again: sell for ' : 'Sell for '}${v.toLocaleString()} chips${last ? ' (last copy)' : risk ? ' (equipped/upgraded)' : ''}</button>`;
   },
   doSell() {
     const id = this.sel, it = id && itemById(id); if (!it) return;
-    if (this.copies(id) <= 1 && this.sellAsk !== id) { this.sellAsk = id; Snd.play('beep'); return; }   // selling your LAST copy asks for a second tap
+    if ((this.copies(id) <= 1 || this.sellRisk(id)) && this.sellAsk !== id) { this.sellAsk = id; Snd.play('beep'); return; }   // selling your LAST copy asks for a second tap
     this.sellAsk = null; const v = this.sellItem(id);
     if (v) { Snd.play('win'); this.msg = `Sold ${it.name} for ${v.toLocaleString()} chips.`; if (!this.data.owned.includes(id)) this.sel = null; } else Snd.play('dud');
   },

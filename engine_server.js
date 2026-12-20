@@ -660,7 +660,7 @@ function loadImage(path) {
     const fin = ok => {
       if (done) return; done = true; clearTimeout(t);
       if (ok) return res(im);
-      (window.__missingImgs = window.__missingImgs || []).push(path); console.warn('Robo Warlings: picture missing or too slow: assets/' + path);
+      (window.__missingImgs = window.__missingImgs || []).push(path); console.warn('Death Bound: picture missing or too slow: assets/' + path);
       const cv = document.createElement('canvas'); cv.width = cv.height = 1; entry.im = cv; res(cv);
     };
     t = setTimeout(() => fin(false), 20000);
@@ -1464,6 +1464,7 @@ function carveSpawn(x, y, sc = 1) { /* make sure spawn has room above */ const h
 // ---------------- turn flow ----------------
 function nextAliveTeam(from) { const n = G.teams.length; for (let i = 1; i <= n; i++) { const t = (from + i) % n; if (teamAlive(t)) return t; } return -1; }
 function startTurn() {
+  In.firePressed = In.fireReleased = In.jump = In.flip = false;   // a tap made while it was not your turn must not fire when your turn starts
   G.winner = null;
   const alive = G.teams.filter(t => teamAlive(t.idx)); if (alive.length <= 1 || new Set(alive.map(t => sideOf(t.idx))).size <= 1) { endGame(alive[0]); return; }   // Arena: the fight is over when only ONE SIDE is left
   let w, t;
