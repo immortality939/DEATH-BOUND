@@ -134,7 +134,7 @@ const BOSS3 = {
     w.flyOff = S.hf; w.flyGoal = S.hf; w.bobBase = S.hf; const f = nearestFoe(w); if (f) w.face = f.x >= w.x ? 1 : -1; return S.t > 98;
   },
   s_charge(w, S) {   // centaur: gallops very fast to the other side of the map; every player it runs through is hit (jump over it!)
-    if (S.t === 1) { S.dir = w.x > WORLD_W / 2 ? -1 : 1; S.tx = S.dir > 0 ? 2380 : 420; w.face = S.dir; S.hit = []; showBanner('⚠ ' + w.name + ' CHARGES! (jump over him)', '#ffb347'); Snd.play('boom', .6); }
+    if (S.t === 1) { S.dir = w.x > WORLD_W / 2 ? -1 : 1; S.tx = S.dir > 0 ? edgeHi(420) : edgeLo(420); w.face = S.dir; S.hit = []; showBanner('⚠ ' + w.name + ' CHARGES! (jump over him)', '#ffb347'); Snd.play('boom', .6); }
     if (S.t < 26) { w.actF = 0; if (S.t % 8 === 0) { shake(3); debris(w.x, w.y - 4, 4, 'dirt'); } return false; }   // paws the ground
     w.actF = 7 + (Math.floor(S.t / 2) % 5);
     if (!S.done) {
@@ -836,7 +836,7 @@ const MC = {
       if (mino && Math.random() < MINO_JUMP_CHANCE) { const sp = this.pickJump(w); if (sp) { S.mode = 'jump'; S.sp = sp; S.x0 = w.x; S.y0 = w.y; w.face = sp.x >= w.x ? 1 : -1; w.hover = true; showBanner('⚠ ' + w.name + ' leaps to a new spot!', '#c9a8ff'); Snd.play('boom', .5); } }
       if (S.mode === 'walk') {
         let dir = Math.random() < .5 ? -1 : 1; if (AI.edgeNear(w, dir)) dir = -dir; if (AI.edgeNear(w, dir)) return true;   // never walk toward a drop
-        const d = mino ? rnd(MINO_STEP_MIN, MINO_STEP_MAX) : rnd(CEN_STEP_MIN, CEN_STEP_MAX); S.tx = clamp(w.x + dir * d, 150, WORLD_W - 150); w.face = dir;
+        const d = mino ? rnd(MINO_STEP_MIN, MINO_STEP_MAX) : rnd(CEN_STEP_MIN, CEN_STEP_MAX); S.tx = clamp(w.x + dir * d, edgeLo(150), edgeHi(150)); w.face = dir;
       }
     }
     if (S.mode === 'jump') return this.jump(w, S);
@@ -850,7 +850,7 @@ const MC = {
   pickJump(w) {   // a landing spot far from here, on solid flat-ish floor, not on top of a player
     const T = G.terrain, sc = w.sc || 1, foes = this.foes(w);
     for (let i = 0; i < 40; i++) {
-      const x = rnd(260, WORLD_W - 260); if (Math.abs(x - w.x) < 320) continue;
+      const x = rnd(edgeLo(260), edgeHi(260)); if (Math.abs(x - w.x) < 320) continue;
       const y = T.surfaceBelow(x, Math.max(0, w.y - 260)); if (y < 0 || y > WATER_Y - 70 || Math.abs(y - w.y) > 190) continue;
       if (blocked(x, y - 2, sc) || !onGround(x, y, sc)) continue;
       if (foes.some(p => Math.abs(p.x - x) < 130)) continue;
@@ -1272,7 +1272,7 @@ const SK_ACT = 'adventure/boss_scorpionking_act.webp', SK_VENOM_IMG = 'proj/scor
     // ---- 1) move first ----
     s_sk_move(w, S) {
       const t = S.t;
-      if (t === 1) { S.stuck = 0; S.pause = 0; let dir = Math.random() < .5 ? -1 : 1; if (AI.edgeNear(w, dir)) dir = -dir; if (AI.edgeNear(w, dir)) return true; S.tx = clamp(w.x + dir * rnd(SK_STEP_MIN, SK_STEP_MAX), 150, WORLD_W - 150); w.face = dir; }
+      if (t === 1) { S.stuck = 0; S.pause = 0; let dir = Math.random() < .5 ? -1 : 1; if (AI.edgeNear(w, dir)) dir = -dir; if (AI.edgeNear(w, dir)) return true; S.tx = clamp(w.x + dir * rnd(SK_STEP_MIN, SK_STEP_MAX), edgeLo(150), edgeHi(150)); w.face = dir; }
       if (S.pause) { S.pause++; const a = Math.min(1, S.pause / 8); w.actF = null; return S.pause > 10; }
       const r = walk(w, S, S.tx, SK_WALK); w.actF = SKP.walk(w); if (t % 16 === 0) shake(2);
       if (r !== 'go' || t > 200) S.pause = 1;
@@ -1577,8 +1577,8 @@ const ZS_TW = {"13-14":21,"14-15":22,"15-16":23,"16-17":24,"0-1":25,"1-2":26,"2-
       if (S.n < ZF_STRIKES && t >= S.next) {
         S.n++; S.next = t + Math.round(rnd(ZF_GAP[0], ZF_GAP[1]) * 60); S.last = t;
         // WHERE: around his own spot. The distance to the left / right is drawn exactly like the Death Reaper's aura volcano ball (same random launch angle and speed, same gravity) and where that ball would land, times ZF_SPREAD.
-        let x = 0, y = -1; for (let i = 0; i < 30; i++) { x = w.x + ZF_OFF(); if (x < 120 || x > WORLD_W - 120) continue; y = G.terrain.surfaceBelow(x, 0); if (y >= 0 && y < WATER_Y - 30) break; y = -1; }
-        if (y < 0) { x = clamp(w.x, 120, WORLD_W - 120); y = G.terrain.surfaceBelow(x, 0); if (!(y >= 0 && y < WATER_Y - 30)) y = -1; }   // (no good ground in the spread: his own spot)
+        let x = 0, y = -1; for (let i = 0; i < 30; i++) { x = w.x + ZF_OFF(); if (x < edgeLo(120) || x > edgeHi(120)) continue; y = G.terrain.surfaceBelow(x, 0); if (y >= 0 && y < WATER_Y - 30) break; y = -1; }
+        if (y < 0) { x = clamp(w.x, edgeLo(120), edgeHi(120)); y = G.terrain.surfaceBelow(x, 0); if (!(y >= 0 && y < WATER_Y - 30)) y = -1; }   // (no good ground in the spread: his own spot)
         if (y >= 0) {
           const d = BOSS3.dmg(w, ZF_DMG), gx = x, gy = y;
           ringFx(gx, gy - 4, '#9fe4ff'); Snd.play('freeze', .5);
@@ -1841,7 +1841,7 @@ CMINIONS.werewolf = { name: "Blood Wolf", hpMul: 6, sc: 1.9, fly: false, sheet: 
     // ---------------- 1) move first ----------------
     s_ww_move(w, S) {
       const t = S.t, s = sz(w);
-      if (t === 1) { S.stuck = 0; let dir = Math.random() < .5 ? -1 : 1; if (AI.edgeNear(w, dir)) dir = -dir; if (AI.edgeNear(w, dir)) return true; S.tx = clamp(w.x + dir * rnd(WW_STEP_MIN, WW_STEP_MAX) * (isBossW(w) ? 1 : .8), 300, WORLD_W - 300); w.face = dir; S.ph = 'run'; }
+      if (t === 1) { S.stuck = 0; let dir = Math.random() < .5 ? -1 : 1; if (AI.edgeNear(w, dir)) dir = -dir; if (AI.edgeNear(w, dir)) return true; S.tx = clamp(w.x + dir * rnd(WW_STEP_MIN, WW_STEP_MAX) * (isBossW(w) ? 1 : .8), edgeLo(300), edgeHi(300)); w.face = dir; S.ph = 'run'; }
       if (S.ph === 'run') { const r = this.run(w, S, S.tx, WW_RUN * s, 20 * s); if (r !== 'go' || t > 200) S.ph = 'stop'; return false; }
       return this.stop(w, S);
     },
@@ -2301,7 +2301,7 @@ const RP_CUT_END = 224;       // frames the "TIME TO DIE" cutscene lasts (~3.7 s
     roam(w, S, fromPose) {
       if (!S.rm) {
         S.rm = true; S.u = 0; let tx = w.x;
-        for (let i = 0; i < 24; i++) { tx = rnd(520, WORLD_W - 520); if (Math.abs(tx - w.x) > 320) break; }
+        for (let i = 0; i < 24; i++) { tx = rnd(edgeLo(520), edgeHi(520)); if (Math.abs(tx - w.x) > 320) break; }
         const gt = groundTop(tx), baseT = Math.max(300, (gt == null ? w.y : gt) - rnd(150, 280));   // 150-280 px over the ground at that spot, never higher than the top of the map
         S.rx = tx; S.rf = clamp(w.y - baseT, 60, 600); S.dur = clamp(Math.abs(w.x - tx) / 15, 26, 60); S.bfrom = fromPose;
         S.hx = S.rx; S.hf = S.rf;   // this is his new home from now on (the turn ends with him standing here)
@@ -2315,7 +2315,7 @@ const RP_CUT_END = 224;       // frames the "TIME TO DIE" cutscene lasts (~3.7 s
     s_rp_volcano(w, S) {
       const t = S.t, INTRO = 48, OUTRO = 56;
       if (t === 1) {
-        S.from = idle(w); S.ph = 'up'; S.u = 0; const fxs = BOSS3.foes(w).map(p => p.x), tx = clamp(fxs.length ? bossFocusX(w, fxs) : WORLD_W / 2, 200, WORLD_W - 200), gt = groundTop(tx);
+        S.from = idle(w); S.ph = 'up'; S.u = 0; const fxs = BOSS3.foes(w).map(p => p.x), tx = clamp(fxs.length ? bossFocusX(w, fxs) : WORLD_W / 2, edgeLo(200), edgeHi(200)), gt = groundTop(tx);
         S.tx = tx; S.tf = clamp(w.y - (gt == null ? w.y : gt) + RP_VOL_H, 200, 560); S.dur = clamp(Math.hypot(tx - w.x, S.tf - (w.flyOff || 0)) / 14, 36, 80);
         showBanner('⚠ ' + w.name + ' rises to the sky - AURA VOLCANO!', '#c58bff'); Snd.play('freeze', .6); G.rpv = G.rpv || [];
       }
@@ -3635,7 +3635,7 @@ const KK_T_ROAR = [[0, KK.JUMP + 5], [4, KK.JUMP + 6], [10, KK.JUMP + 6], [18, K
     pickJump(w) {   // a random spot to land on: the ground or any floating platform, far from here, not next to a player
       const T = G.terrain, sc = w.sc || 1, fs = foes(w);
       for (let i = 0; i < 60; i++) {
-        const x = rnd(300, WORLD_W - 300); if (Math.abs(x - w.x) < 380) continue;
+        const x = rnd(edgeLo(300), edgeHi(300)); if (Math.abs(x - w.x) < 380) continue;
         const y = T.surfaceBelow(x, 0); if (y < 0 || y > WATER_Y - 60) continue;
         if (blocked(x, y - 2, sc) || !onGround(x, y, sc) || !T.solid(x - 8 * sc, y + 2) || !T.solid(x + 8 * sc, y + 2)) continue;
         if (fs.some(p => Math.abs(p.x - x) < 150 && Math.abs(p.y - y) < 150)) continue;
@@ -3736,7 +3736,7 @@ const KK_T_ROAR = [[0, KK.JUMP + 5], [4, KK.JUMP + 6], [10, KK.JUMP + 6], [18, K
       if (t === 1) {
         S.stuck = 0; S.v = null; S.rt = 0; w.kkPh = 0; S.mode = null;
         if (Math.random() < KK_JUMP_CHANCE) { const sp = this.pickJump(w); if (sp) { S.mode = 'jump'; this.leapStart(w, S, sp, false); } }
-        if (!S.mode) { let dir = Math.random() < .5 ? -1 : 1; if (AI.edgeNear(w, dir)) dir = -dir; if (AI.edgeNear(w, dir)) return true; S.mode = 'run'; S.ph = 'run'; S.tx = clamp(w.x + dir * rnd(KK_STEP_MIN, KK_STEP_MAX), 300, WORLD_W - 300); w.face = dir; }
+        if (!S.mode) { let dir = Math.random() < .5 ? -1 : 1; if (AI.edgeNear(w, dir)) dir = -dir; if (AI.edgeNear(w, dir)) return true; S.mode = 'run'; S.ph = 'run'; S.tx = clamp(w.x + dir * rnd(KK_STEP_MIN, KK_STEP_MAX), edgeLo(300), edgeHi(300)); w.face = dir; }
       }
       if (S.mode === 'jump') {
         if (S.ph !== 'land') { if (this.leapStep(w, S.lp)) { S.ph = 'land'; S.u = 0; shake(18); debris(w.x, w.y - 4, 12, 'dirt'); addFx('smoke', w.x, w.y - 10, 1.1); } return false; }

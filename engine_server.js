@@ -1042,8 +1042,8 @@ function killWorm(w) { w.state = 'dead'; w.dt = 0; w.vx = w.vy = 0; w.exploded =
 const KNOCK_MAX = 13;       // fastest a blast can push a robot (up / sideways). 13 = about 280 px high, then it falls back down normally
 // ADVENTURE: the ground beside the map is REAL (EDGE_EXT px each side), so players can stand in the very corners. Enemies / bosses use these limits (instead of the old keep-away margins
 // of 80..WORLD_W-80) so they can follow a player into the corner, reach him and hit him. Other modes keep the old margins.
-function edgeLo(m) { return (G.adv && G.terrain && G.terrain.eL) ? 30 - EDGE_EXT : m; }
-function edgeHi(m) { return (G.adv && G.terrain && G.terrain.eL) ? WORLD_W + EDGE_EXT - 30 : WORLD_W - m; }
+function edgeLo(m) { return (G.adv && G.terrain && G.terrain.eL) ? 12 - EDGE_EXT : m; }
+function edgeHi(m) { return (G.adv && G.terrain && G.terrain.eL) ? WORLD_W + EDGE_EXT - 12 : WORLD_W - m; }
 function sideExt() { return (G.adv && G.terrain && G.terrain.eL) ? EDGE_EXT : 0; }   // Adventure: shots / beams may fly over the walkable ground beside the map, so their side limits move out by this much
 const PROJ_CEILING = -5000; // a shot is only removed when it is this far above the map (gravity brings every shot back long before)
 function knockWorm(w, kx, ky) { if (w.state === 'dead' || w.state === 'drown') return; const hv = 1 / ((w.sc || 1) * (w.sc || 1)); w.vx += kx * hv; w.vy += ky * hv;
@@ -1906,8 +1906,8 @@ const AI = {
   },
   // ---- boss safety: is there a drop (cliff / pit / sea) within the boss's reach on this side? ----
   edgeNear(w, dir) {
-    const T = G.terrain, sc = w.sc || 1;
-    for (let d = 60 * sc / 2; d <= 110 * sc; d += 18) { const x = w.x + dir * d; if (x < edgeLo(90) || x > edgeHi(90)) return true; let ok = false; for (let dy = -50; dy <= 150; dy += 6) if (T.solid(x, w.y + dy)) { ok = true; break; } if (!ok) return true; }
+    const T = G.terrain, sc = w.sc || 1, ext = !!(G.adv && T && T.eL), lo = ext ? edgeLo(40) : edgeLo(90), hi = ext ? edgeHi(40) : edgeHi(90);
+    for (let d = 60 * sc / 2; d <= 110 * sc; d += 18) { let x = w.x + dir * d; if (ext) { const l = w.x + dir * Math.min(d, 12); if (l < lo || l > hi) return true; x = Math.max(lo, Math.min(hi, x)); } else if (x < lo || x > hi) return true; let ok = false; for (let dy = -50; dy <= 150; dy += 6) if (T.solid(x, w.y + dy)) { ok = true; break; } if (!ok) return true; }
     return false;
   },
   edgeFlee(w) { const l = this.edgeNear(w, -1), r = this.edgeNear(w, 1); return l && !r ? 1 : r && !l ? -1 : 0; },   // direction to walk away from the fall (0 = safe, or no safe side)
