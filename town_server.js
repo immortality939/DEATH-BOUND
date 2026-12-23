@@ -1649,3 +1649,68 @@ const Forge = {
 })();
 console.log('forge.js loaded - Forge (3 stone slots with a quantity box) + amulets + guardian scroll');
 ;
+
+/* ===== SHOP ITEM WINDOW: no side description; tap an item (Shop + Coin Shop) and a big window shows it, fitted to the landscape screen ===== */
+;(() => {
+  if (typeof Shop === 'undefined' || Shop._itemWin) return; Shop._itemWin = true;
+  const css = document.createElement('style');
+  css.textContent = `
+#shop .panel.shop{position:relative}
+#shop .shop-body>.shop-det{display:none!important}
+#shop .shop-body>.pf-cells,#shop .shop-body>.cs-main{flex:1 1 auto!important;width:100%;min-width:0}
+#shop .iw{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.75)}
+#shop .iw-box{position:relative;width:94%;max-width:900px;box-sizing:border-box;padding:12px 16px;background:#24150b;border:3px solid var(--rc,#c8913a);border-radius:12px;box-shadow:0 10px 40px #000}
+#shop .iw .shop-det{display:block!important;width:auto!important;min-width:0!important;max-width:none!important;max-height:none!important;overflow:visible!important;flex:none!important;margin:0!important;padding:0!important}
+#shop .iw .pf-det{display:flex!important;flex-direction:row!important;gap:18px;align-items:center;background:none!important;border:0!important;box-shadow:none!important;margin:0!important;padding:0!important;max-height:none!important;overflow:visible!important;text-align:left}
+#shop .iw .pf-det::after,#shop .iw .pf-det::before{display:none!important}
+#shop .iw-l{flex:0 0 26%;text-align:center}
+#shop .iw-l img.big{width:100%!important;max-width:180px;height:auto!important;max-height:42vh;object-fit:contain;margin:0 auto!important;float:none!important}
+#shop .iw-l .cs-tiers{display:flex;justify-content:center;gap:4px;margin-top:6px}
+#shop .iw-l .cs-tiers img{width:23%!important;max-width:44px;height:auto!important}
+#shop .iw-r{flex:1 1 0;min-width:0}
+#shop .iw h3{font-size:22px!important;margin:0 84px 6px 0!important;text-align:left}
+#shop .iw .st{display:flex!important;flex-wrap:wrap;gap:2px 14px;font-size:16px!important;margin:0 0 6px!important;justify-content:flex-start}
+#shop .iw .st span{display:inline!important;width:auto!important}
+#shop .iw p{font-size:13px!important;line-height:1.3!important;margin:4px 0!important;text-align:left}
+#shop .iw .row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0!important;justify-content:flex-start}
+#shop .iw-x{position:absolute;top:8px;right:8px;z-index:2}`;
+  document.head.appendChild(css);
+  const key = () => Shop.view === 'coin' ? 'csSel' : 'sel';
+  const clear = () => { Shop.sel = Shop.csSel = null; Shop.msg = Shop.csMsg = ''; };
+  const fit = () => {                       // shrink the window only if it is taller than the screen, so nobody has to scroll
+    const w = document.querySelector('#shop .iw'), b = w && w.firstElementChild; if (!b) return;
+    b.style.zoom = 1; const room = w.clientHeight - 12, h = b.offsetHeight;
+    if (h > room && room > 0) b.style.zoom = room / h;
+  };
+  const show = () => {
+    const root = document.getElementById('shop'), panel = root && root.querySelector('.panel.shop'), det = panel && panel.querySelector('.shop-det'), d = det && det.querySelector('.pf-det');
+    if (!d || !Shop[key()]) return;
+    const l = document.createElement('div'), r = document.createElement('div'); l.className = 'iw-l'; r.className = 'iw-r';
+    [...d.childNodes].forEach(n => (n.matches && n.matches('img.big,.cs-tiers,.cs-tl') ? l : r).appendChild(n));
+    if (l.children.length) d.appendChild(l); d.appendChild(r);
+    const w = document.createElement('div'); w.className = 'iw';
+    w.innerHTML = '<div class="iw-box"><button class="btn alt sm iw-x">Close</button></div>';
+    const box = w.firstChild; box.style.setProperty('--rc', d.style.getPropertyValue('--rc') || '#c8913a');
+    box.appendChild(det); panel.appendChild(w);
+    const close = () => { clear(); Shop.render(); };
+    box.querySelector('.iw-x').onclick = () => { Snd.play('beep'); close(); };
+    w.onclick = e => { if (e.target === w) close(); };
+    d.querySelectorAll('img').forEach(i => i.addEventListener('load', fit));
+    fit(); requestAnimationFrame(fit);
+  };
+  const wrap = name => {
+    const old = Shop[name]; if (!old) return;
+    Shop[name] = function (...a) {          // keep the list where the player scrolled it, then open the window
+      const pos = () => [...document.querySelectorAll('#shop .cs-main,#shop .cs-row,#shop .shop-cells')];
+      const view = this.view, was = this._drawn === view ? pos().map(e => [e.scrollTop, e.scrollLeft]) : [];
+      const out = old.apply(this, a); this._drawn = view;
+      pos().forEach((e, i) => { if (was[i]) { e.scrollTop = was[i][0]; e.scrollLeft = was[i][1]; } });
+      if (!document.querySelector('#shop .iw')) show();
+      return out;
+    };
+  };
+  wrap('renderCoin'); wrap('render');
+  const open = Shop.open; if (open) Shop.open = function (...a) { clear(); this._drawn = null; return open.apply(this, a); };
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bCoinShop,#bShopBack')) clear(); }, true);
+  addEventListener('resize', fit);
+})();
