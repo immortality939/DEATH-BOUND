@@ -1285,22 +1285,12 @@ const OnlineUI = (() => {
       installReturn(); root.hidden = false; AdvLobbyUI.open(advCtx());
     } catch (e) { toastMsg('Cannot load Adventure. Check your internet.'); }
   }
-  const isNew = () => { try { if (localStorage.getItem('rwo_tutArena')) return false; Profile.load(); return !(Profile.data.lvl > 1); } catch (e) { return false; } };
   async function openArena() {
     refreshFriends(); try {
       if (typeof ArenaUI === 'undefined') { toastMsg('Loading Arena...'); await loadExtra('arena_maps.js'); await loadExtra('arena_v2.js'); }
       if (typeof ArenaUI === 'undefined') throw new Error('arena did not start');
-      installReturn(); root.hidden = false;
-      const c = arenaCtx(); if (isNew() && window.olArenaTutorial) { c.practice = true; c.practiceFight = practiceFight; }
-      ArenaUI.open(c); if (c.practice) window.olArenaTutorial();
+      installReturn(); root.hidden = false; ArenaUI.open(arenaCtx());
     } catch (e) { toastMsg('Cannot load the Arena. Check your internet.'); }
-  }
-
-  async function practiceFight(botRobot) {   // first Arena visit: the fight against the Training Bot, then back to the real Arena
-    syncRobot(); retFn = openArena; fromTown = true; root.hidden = true; view = null;
-    const keep = UI.setup;
-    UI.setup = { teams: [{ cpu: false, robot: 0 }, { cpu: true, robot: botRobot }], nT: 2, per: 1, diff: 0, theme: 'auto', map: 'random' };
-    try { await UI.start(); } catch (e) { toastMsg('Could not start the practice fight.'); backToTown(); } finally { UI.setup = keep; }
   }
 
   // ---- Auction House + Envelope (auction.js is downloaded from GitHub the first time, like the Arena) ----
@@ -1469,7 +1459,6 @@ const OnlineUI = (() => {
     } catch (e) { }
   }
   function launch(kind) {
-    if (kind === 'shop' && isNew()) return toastMsg('Finish the Arena tutorial first: tap the Arena.');
     installReturn(); syncRobot(); fromTown = true; root.hidden = true; view = null;
     try { goLandscape(); } catch (e) { } beep();
     if (kind === 'gate') Adventure.open(); else if (kind === 'armory') Forge.open(null); else if (kind === 'shop') Shop.open(); else if (kind === 'profile') Profile.open();
