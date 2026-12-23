@@ -12,8 +12,10 @@ document.addEventListener("click",e=>{
 (()=>{
 let steps=null,i=0,box,timer;
 const q=s=>document.querySelector(s);
+let picked=false;
+addEventListener("click",e=>{if(e.target.closest&&e.target.closest("#wgrid .wc"))picked=true;},true);
 const human=()=>G.mode==="play"&&G.phase==="aim"&&curTeam()&&!curTeam().cpu;
-const baz=()=>[...document.querySelectorAll("#wgrid button")].find(b=>/bazooka/i.test(b.textContent));
+const baz=()=>{const c=[...document.querySelectorAll("#wgrid .wc:not(.no)")];const w=c.find(x=>/bazooka/i.test(x.textContent))||c[0]||null;if(w&&!w.dataset.seen){w.dataset.seen=1;w.scrollIntoView({block:"center"});}return w;};
 const target=s=>typeof s.el==="function"?s.el():s.el&&q(s.el);
 function stop(){clearInterval(timer);box.remove();document.querySelectorAll(".tHi").forEach(e=>e.classList.remove("tHi"));steps=null;}
 function tick(){
@@ -33,8 +35,8 @@ window.olArenaTutorial=()=>{
   steps=[
    {t:"Welcome to the Arena! Your first opponent is a bot. Tap Start battle.",el:"#bStart",ok:()=>G.mode==="play"},
    {t:"Get ready for your turn…",ok:human},
-   {t:"Pick your weapon: tap the Bazooka.",in:()=>UI.openWeapons(),el:baz,ok:()=>q("#wmenu").hidden},
-   {t:"Hold FIRE to charge, then release at about half power.",el:"#fbtn",ok:()=>G.phase!=="aim"},
+   {t:"Pick your weapon: tap the Bazooka.",in:()=>UI.openWeapons(),el:baz,ok:()=>{if(picked)return q("#wmenu").hidden;if(q("#wmenu").hidden&&human())UI.openWeapons();return false;}},
+   {t:"Hold FIRE to charge, then release at about half power.",el:'[data-k="fire"]',ok:()=>{if(!q("#wmenu").hidden)UI.closeWeapons();return G.phase!=="aim";}},
    {t:"Now finish the fight!",free:1,ok:()=>!q("#over").hidden}
   ];
   i=0;box=document.createElement("div");box.style.cssText="position:fixed;left:50%;top:8px;transform:translateX(-50%);width:min(430px,70vw);z-index:9999;background:#1b1230;color:#fff;border:2px solid #ffd34a;border-radius:12px;padding:10px;text-align:center;pointer-events:none";
