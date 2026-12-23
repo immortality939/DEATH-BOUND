@@ -20,20 +20,24 @@ const target=s=>typeof s.el==="function"?s.el():s.el&&q(s.el);
 function stop(){clearInterval(timer);box.remove();document.querySelectorAll(".tHi").forEach(e=>e.classList.remove("tHi"));steps=null;}
 function tick(){
   const s=steps[i];
+  if(s.free&&G.mode!=="play"&&q("#over").hidden){stop();return;}
   if(s.in&&!s.ran){if(!human())return;s.ran=1;s.in();}
   box.textContent=s.t;
   const el=target(s);
   document.querySelectorAll(".tHi").forEach(e=>{if(e!==el)e.classList.remove("tHi");});
   if(el)el.classList.add("tHi");
   if(s.ok()&&++i>=steps.length){
-    if(G.winner&&!G.winner.cpu)try{localStorage.setItem("rwo_tutArena","1");}catch(_){}
+    try{localStorage.setItem("rwo_tutArena","1");}catch(_){}   /* shown once: win or lose, next visit is the real Arena */
     stop();
+    const again=q("#bAgain");again.hidden=true;q("#bMenu").addEventListener("click",()=>{again.hidden=false;},{once:true});
   }
 }
 window.olArenaTutorial=()=>{
   if(steps)return;
   steps=[
-   {t:"Welcome to the Arena! Your first opponent is a bot. Tap Start battle.",el:"#bStart",ok:()=>G.mode==="play"},
+   {t:"Welcome to the Arena! This is the lobby. Tap START.",el:'#onl [data-tut="lstart"]',ok:()=>!!q('[data-tut="rstart"]')},
+   {t:"This is your room. Free Fight is selected. Tap START to find an opponent.",el:'#onl [data-tut="rstart"]',ok:()=>!!q("#arSec")},
+   {t:"Waiting for opponent… (in this practice it is a bot)",ok:()=>G.mode==="play"},
    {t:"Get ready for your turn…",ok:human},
    {t:"Pick your weapon: tap the Bazooka.",in:()=>UI.openWeapons(),el:baz,ok:()=>{if(picked)return q("#wmenu").hidden;if(q("#wmenu").hidden&&human())UI.openWeapons();return false;}},
    {t:"Hold FIRE to charge, then release at about half power.",el:'[data-k="fire"]',ok:()=>{if(!q("#wmenu").hidden)UI.closeWeapons();return G.phase!=="aim";}},

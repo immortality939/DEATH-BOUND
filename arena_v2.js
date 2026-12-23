@@ -167,6 +167,7 @@ const ArenaUI = (() => {
   // ===================== which screen? (decided by what the server says) =====================
   function onData(j) {
     S.online = j.online || []; S.rooms = j.rooms || []; S.myRoom = j.myRoom || null; S.myFight = j.myFight || null; S.invites = j.invites || [];
+    if (C.practice) return;   // first-time practice: the screens are local, the server does not move them
     if (!el || !el.isConnected || C.root.hidden) return;   // arena not on screen (for example the Bag is open): just keep the data
     route();
   }
@@ -240,9 +241,28 @@ const ArenaUI = (() => {
     };
     st.append(dd);
     st.append(chatBox(8, 328, 404));   // chat under the room list
-    st.append(btn('TEAM UP', 424, 326, 198, 52, teamUp, 'sm'), btn('SEARCH', 424, 386, 198, 52, () => { C.live.nudge(); C.toast('Rooms updated'); }, 'sm'), btn('START', 424, 446, 198, 70, quickStart, 'go'));
+    st.append(btn('TEAM UP', 424, 326, 198, 52, teamUp, 'sm'), btn('SEARCH', 424, 386, 198, 52, () => { C.live.nudge(); C.toast('Rooms updated'); }, 'sm'), tag(btn('START', 424, 446, 198, 70, C.practice ? practiceRoom : quickStart, 'go'), 'lstart'));
     st.append(iconBar(638, 484, ICON_IDS));
     mount(st); S.sig = sigOf();
+  }
+  const tag = (b, t) => { b.dataset.tut = t; return b; };   // the tutorial finds its buttons by this
+  // ===================== first-time PRACTICE: the same screens, but the opponent is a bot and nothing is sent to the server =====================
+  function practiceRoom() {
+    const m = Object.assign(myMember(), { host: true });
+    S.myRoom = { id: 'Practice', slots: 1, mode: 'free', state: 'room', hostId: m.id, members: [m] }; room();
+  }
+  function practiceSearch() {
+    S.view = 'search'; clearTimers();
+    const cover = h('div', { class: 'cover' }, h('div', { class: 'spin' }), h('div', null, 'Waiting for opponent...'), h('small', { id: 'arSec' }, '1 vs 1  |  Free Fight  |  Practice'));
+    el.append(cover); later(practiceVs, 3000);
+  }
+  function practiceVs() {
+    S.view = 'vs'; const p = myMember(), foe = { name: 'Training Bot', lv: 1, robot: ((p.robot | 0) + 1) % nrobots() };
+    const card = x => h('div', { class: 'vc' }, rimg(x.robot).cloneNode(), h('b', null, x.name), h('small', null, 'Lv ' + x.lv));
+    mount(stage(h('div', { class: 'ttl sm' }, 'Free Fight'),
+      h('div', { class: 'vsrow' }, h('div', { class: 'vteam' }, card(p)), h('div', { class: 'vs' }, 'VS'), h('div', { class: 'vteam' }, card(foe))),
+      h('div', { class: 'abs', style: 'left:0;right:0;top:300px;text-align:center;font:400 26px var(--disp,sans-serif);color:#ffd34a' }, 'Opponent found!')));
+    later(() => { close(); S.myRoom = null; C.practiceFight(foe.robot); }, 2500);
   }
   async function teamUp() { if (await act('create', { slots: 2, mode: S.mode })) room(); }
   async function quickStart() { if (!(await act('create', { slots: 1, mode: S.mode }))) return; if (await act('start')) route(); else room(); }   // route(): the server may have matched us at once (then it is the VS screen, not the search)
@@ -307,17 +327,18 @@ const ArenaUI = (() => {
     // chat + buttons + icons
     st.append(chatBox(12, 346, 372));
     st.append(btn('INVITE', 508, 428, 144, 44, () => invitePop(false)));   // INVITE and START stacked in the middle column (like the picture)
-    if (host) st.append(btn('START', 504, 476, 152, 56, async () => {
+    if (host) st.append(tag(btn('START', 504, 476, 152, 56, async () => {
+      if (C.practice) return practiceSearch();
       if (busyRoom) return C.toast('Wait until the other players leave the VS screen.');
       if (mm.some(m => !m.host && !m.ready)) return C.toast('Everyone must press Ready first.');
       if (await act('start')) route();   // searching -> search screen, already matched -> VS screen
-    }, busyRoom ? 'go off' : 'go'));
+    }, busyRoom ? 'go off' : 'go'), 'rstart'));
     else st.append(btn(mine && mine.ready ? 'CANCEL' : 'READY', 504, 476, 152, 56, () => { if (busyRoom) return C.toast('Wait until the other players leave the VS screen.'); act('ready', { ready: !(mine && mine.ready) }); }, mine && mine.ready ? '' : 'rd'));
     st.append(h('div', { class: 'abs ins', style: 'left:712px;top:318px;width:240px;height:160px' }), h('div', { class: 'abs hd', style: 'left:726px;top:326px' }, 'ONLINE PLAYERS  (' + S.online.length + ')'));
     { const l = h('div', { class: 'lst', style: 'left:722px;top:346px;width:222px;height:126px' }); for (const o of S.online) l.append(h('div', { class: 'it' + (o.id === me().id ? ' me' : ''), onclick: () => { C.playerMenu(o); } }, h('span', null, o.name), h('span', null, 'Lv ' + o.lv))); st.append(l); }
     st.append(iconBar(712, 490, ICON_IDS, false, true));
     const hostName = hostOf(r).name;
-    st.append(h('div', { class: 'note', style: 'left:458px;top:398px;width:250px' }, busyRoom ? 'The last fight of this room is still on the VS screen of some players.' : host ? (mm.length > 1 ? 'Waiting for your team to press READY. START finds a team of ' + mm.length + ' to fight.' : 'START finds a real opponent for your ' + mm.length + ' player' + (mm.length > 1 ? 's' : '') + '.') : 'Press READY. ' + hostName + ' starts the search.'));
+    st.append(h('div', { class: 'note', style: 'left:458px;top:398px;width:250px' }, C.practice ? 'Practice room: START finds a Training Bot.' : busyRoom ? 'The last fight of this room is still on the VS screen of some players.' : host ? (mm.length > 1 ? 'Waiting for your team to press READY. START finds a team of ' + mm.length + ' to fight.' : 'START finds a real opponent for your ' + mm.length + ' player' + (mm.length > 1 ? 's' : '') + '.') : 'Press READY. ' + hostName + ' starts the search.'));
     mount(st); S.sig = sigOf();
   }
 
@@ -344,7 +365,7 @@ const ArenaUI = (() => {
   function search() {
     const r = S.myRoom; if (!r) return lobby(); if (r.state !== 'searching') return route(); S.view = 'search'; const n = r.members.length, host = amHost();
     const t0 = Date.now(); clearTimers();
-    const cover = h('div', { class: 'cover' }, h('div', { class: 'spin' }), h('div', null, 'Searching for an opponent'), h('small', { id: 'arSec' }, n + ' vs ' + n + '  |  ' + MODES[r.mode].name + '  |  0s'),
+    const cover = h('div', { class: 'cover' }, h('div', { class: 'spin' }), h('div', null, 'Waiting for opponent...'), h('small', { id: 'arSec' }, n + ' vs ' + n + '  |  ' + MODES[r.mode].name + '  |  0s'),
       btn(host ? 'Cancel' : 'Leave room', 0, 0, 150, 46, async () => { if (host) { if (await act('cancel')) { clearTimers(); room(); } } else { await act('leave'); lobby(); } }, ''));
     cover.lastChild.style.position = 'static';
     el.append(cover);
@@ -381,11 +402,12 @@ const ArenaUI = (() => {
 
   // ===================== open / close =====================
   function open(ctx) {
-    C = ctx; css(); clearTimers(); S.view = null; S.sig = '';
+    C = ctx; css(); clearTimers(); S.view = null; S.sig = ''; if (C.practice) S.myRoom = null;
     el = h('div', { class: 'ar' }); C.root.replaceChildren(el); fit();
     onResize = () => fit(); addEventListener('resize', onResize);
     if (unsub) unsub(); unsub = C.live.subscribe(onData);
     S.online = (C.live.last && C.live.last.online) || S.online; S.myRoom = C.live.last ? C.live.last.myRoom : S.myRoom; S.myFight = C.live.last ? C.live.last.myFight : S.myFight;
+    if (C.practice) return lobby();
     route();
   }
   function close() { removeEventListener('resize', onResize); clearTimers(); if (unsub) { unsub(); unsub = null; } if (S.banner) { S.banner.dead = true; S.banner.remove(); } }

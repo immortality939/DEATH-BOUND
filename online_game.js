@@ -1287,12 +1287,20 @@ const OnlineUI = (() => {
   }
   const isNew = () => { try { if (localStorage.getItem('rwo_tutArena')) return false; Profile.load(); return !(Profile.data.lvl > 1); } catch (e) { return false; } };
   async function openArena() {
-    if (isNew() && window.olArenaTutorial) { installReturn(); syncRobot(); retFn = null; fromTown = true; root.hidden = true; view = null; document.getElementById('bPlay').click(); window.olArenaTutorial(); return; }
     refreshFriends(); try {
       if (typeof ArenaUI === 'undefined') { toastMsg('Loading Arena...'); await loadExtra('arena_maps.js'); await loadExtra('arena_v2.js'); }
       if (typeof ArenaUI === 'undefined') throw new Error('arena did not start');
-      installReturn(); root.hidden = false; ArenaUI.open(arenaCtx());
+      installReturn(); root.hidden = false;
+      const c = arenaCtx(); if (isNew() && window.olArenaTutorial) { c.practice = true; c.practiceFight = practiceFight; }
+      ArenaUI.open(c); if (c.practice) window.olArenaTutorial();
     } catch (e) { toastMsg('Cannot load the Arena. Check your internet.'); }
+  }
+
+  async function practiceFight(botRobot) {   // first Arena visit: the fight against the Training Bot, then back to the real Arena
+    syncRobot(); retFn = openArena; fromTown = true; root.hidden = true; view = null;
+    const keep = UI.setup;
+    UI.setup = { teams: [{ cpu: false, robot: 0 }, { cpu: true, robot: botRobot }], nT: 2, per: 1, diff: 0, theme: 'auto', map: 'random' };
+    try { await UI.start(); } catch (e) { toastMsg('Could not start the practice fight.'); backToTown(); } finally { UI.setup = keep; }
   }
 
   // ---- Auction House + Envelope (auction.js is downloaded from GitHub the first time, like the Arena) ----
