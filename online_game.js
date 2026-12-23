@@ -1285,7 +1285,9 @@ const OnlineUI = (() => {
       installReturn(); root.hidden = false; AdvLobbyUI.open(advCtx());
     } catch (e) { toastMsg('Cannot load Adventure. Check your internet.'); }
   }
+  const isNew = () => { try { if (localStorage.getItem('rwo_tutArena')) return false; Profile.load(); return !(Profile.data.lvl > 1); } catch (e) { return false; } };
   async function openArena() {
+    if (isNew() && window.olArenaTutorial) { installReturn(); syncRobot(); retFn = null; fromTown = true; root.hidden = true; view = null; document.getElementById('bPlay').click(); window.olArenaTutorial(); return; }
     refreshFriends(); try {
       if (typeof ArenaUI === 'undefined') { toastMsg('Loading Arena...'); await loadExtra('arena_maps.js'); await loadExtra('arena_v2.js'); }
       if (typeof ArenaUI === 'undefined') throw new Error('arena did not start');
@@ -1459,6 +1461,7 @@ const OnlineUI = (() => {
     } catch (e) { }
   }
   function launch(kind) {
+    if (kind === 'shop' && isNew()) return toastMsg('Finish the Arena tutorial first: tap the Arena.');
     installReturn(); syncRobot(); fromTown = true; root.hidden = true; view = null;
     try { goLandscape(); } catch (e) { } beep();
     if (kind === 'gate') Adventure.open(); else if (kind === 'armory') Forge.open(null); else if (kind === 'shop') Shop.open(); else if (kind === 'profile') Profile.open();
