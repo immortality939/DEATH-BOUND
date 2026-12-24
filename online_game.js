@@ -1311,11 +1311,11 @@ const OnlineUI = (() => {
   }
   const questEv = (n, d) => { try { Quests.event(n, d); } catch (e) { } };
   function openQuests() { try { Quests.open(); } catch (e) { toastMsg('Could not open the Quests.'); } }
-  // Real-money payments (PayMongo): the Coin Shop's Pay buttons use this. The server sets the price and delivers to the envelope.
+  // Real-money payments (PayPal): the Coin Shop's Pay buttons use this. The server sets the price and delivers to the envelope.
   const payBody = b => Object.assign({ server: session.player.server || curServer }, myInfo(), b);
   window.OnlinePay = {
     ready: () => !!(ns && session),
-    create: (item, provider) => { if (!session) throw new Error('Log in online first.'); return api('/api/pay/create', payBody({ item, provider: provider || 'paymongo' }), session.token); },
+    create: (item, provider) => { if (!session) throw new Error('Log in online first.'); return api('/api/pay/create', payBody({ item, provider: provider || 'paypal' }), session.token); },
     check: order => { if (!session) throw new Error('Log in online first.'); return api('/api/pay/check', payBody({ order }), session.token); },
     nudge: () => { try { Live.nudge(); } catch (e) { } }
   };

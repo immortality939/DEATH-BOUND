@@ -858,7 +858,7 @@ const usdTag = d => d ? `<u class="cs-free" style="color:#ffd24a">$${d.toFixed(2
 const pesoTag = p => p ? `<u class="cs-free" style="color:#ffd24a">${usdOf(p)}</u>` : '<u class="cs-free">FREE</u>';
 const priceTag = n => n ? `<u class="cs-free" style="color:#ffd24a">${n.toLocaleString()} coins</u>` : '<u class="cs-free">FREE</u>';
 
-// ===== REAL-MONEY PAYMENTS (PayMongo, online game only). The phone never decides the price or hands out the goods: the SERVER makes the payment page, checks it with PayMongo, then sends the goods to your Envelope (mail). =====
+// ===== REAL-MONEY PAYMENTS (PayPal, online game only). The phone never decides the price or hands out the goods: the SERVER makes the payment page, checks it with PayPal, then sends the goods to your Envelope (mail). =====
 const Pay = {
   ON: true,   // set to false to hide the Pay buttons (for example in a Google Play build)
   api() { return this.ON && typeof window !== 'undefined' && window.OnlinePay && window.OnlinePay.ready() ? window.OnlinePay : null; },
@@ -867,7 +867,7 @@ const Pay = {
   row(id, msg) {
     if (!this.api()) return `<p class="dim">Payments work in the ONLINE game (log in online, then open the Coin Shop).</p>${msg ? `<p class="shopmsg">${msg}</p>` : ''}`;
     const p = this.pend();
-    return `<p class="dim">Pay with PayPal (any country, charged in US dollars) or with QR (Philippines only, charged in pesos).</p><div class="row"><button class="btn sm" data-paypal="${id}">Pay with PayPal / card (USD)</button><button class="btn alt sm" data-pay="${id}">Pay with QR (Philippines, ₱)</button>${p && p.url ? '<button class="btn sm" data-payopen="1">Open payment page</button><button class="btn alt sm" data-paycopy="1">Copy link</button>' : ''}${p ? '<button class="btn alt sm" data-paycheck="1">I paid - check</button>' : ''}</div>${msg ? `<p class="shopmsg">${msg}</p>` : ''}`;
+    return `<p class="dim">Pay with PayPal or card (charged in US dollars).</p><div class="row"><button class="btn sm" data-paypal="${id}">Pay with PayPal / card (USD)</button>${p && p.url ? '<button class="btn sm" data-payopen="1">Open payment page</button><button class="btn alt sm" data-paycopy="1">Copy link</button>' : ''}${p ? '<button class="btn alt sm" data-paycheck="1">I paid - check</button>' : ''}</div>${msg ? `<p class="shopmsg">${msg}</p>` : ''}`;
   },
   async start(id, say, provider) {
     const A = this.api(); if (!A || this.busy) return; this.busy = true;
@@ -882,7 +882,7 @@ const Pay = {
   },
   open() {
     const p = this.pend(); if (!p || !p.url) return false; const u = p.url;
-    // 1) the app's own bridge (same one appversion.js uses for the Play Store): opens the phone's browser even when the tap is old (the QR/PayMongo page takes longer to create than PayPal, so window.open was blocked)
+    // 1) the app's own bridge (same one appversion.js uses for the Play Store): opens the phone's browser even when the tap is old (the page takes a moment to create, so window.open was blocked)
     try {
       if (window.AndroidApp && typeof window.AndroidApp.openUrl === 'function') {
         window.AndroidApp.openUrl(u);
@@ -931,24 +931,23 @@ const Shop = {
       <h4 class="cs-h">Best deals</h4><div class="cs-row"><div class="cs-card deal${sel === 'deal_myth' ? ' sel' : ''}" data-cs="deal_myth"><img src="assets/ui/best_deal_mythical_bundle.png" alt="Mythical Equipment Bundle" draggable="false">${pesoTag(MYTH_PESO_BUNDLE)}</div></div>
       <h4 class="cs-h">Mythical items</h4><div class="cs-row">${MYTH_ITEMS.map(mythTile).join('')}</div>
       ${legendRows}<h4 class="cs-h">Stones &amp; Scrolls</h4><div class="cs-row">${MAT_ITEMS.map(matTile).join('')}</div>`;
-    let det = '<div class="pf-det"><p class="dim">Swipe each row left or right. Tap an item to see its stats. Tap an item to see its price and stats. Stones, Scrolls and Legendary gear are paid with coins. Coin packs show a dollar price (1 coin = 1 peso). Mythical items and the Best deal show a dollar price (pesos converted); pay with PayPal (worldwide) or QR (Philippines). The goods arrive in your Envelope (mail).</p></div>';
+    let det = '<div class="pf-det"><p class="dim">Swipe each row left or right. Tap an item to see its stats. Tap an item to see its price and stats. Stones, Scrolls and Legendary gear are paid with coins. Coin packs show a dollar price (1 coin = 1 peso). Mythical items and the Best deal show a dollar price (pesos converted); pay with PayPal or card. The goods arrive in your Envelope (mail).</p></div>';
     const take = (ids, label) => `<div class="row"><button class="btn sm" data-take="${ids.join(',')}">${label}</button></div>${this.csMsg ? `<p class="shopmsg">${this.csMsg}</p>` : ''}`;
-    if (sel && sel.startsWith('pack')) { const n = +sel.slice(4), b = coinBonus(n); det = `<div class="pf-det" style="--rc:#ffc93a"><img class="big" src="assets/ui/coins_${n}.png" alt="" draggable="false"><h3>${n.toLocaleString()} Coins <i>+${b.toLocaleString()} bonus</i></h3><div class="st"><span class="pos">You get ${(n + b).toLocaleString()} coins</span></div><p class="dim">Price: <b>${usdOf(n)}</b> (₱${n.toLocaleString()}). Every 500 coins bought adds 50 bonus coins. Pay with PayPal (worldwide, in dollars) or QR (Philippines, in pesos). The coins arrive in your Envelope (mail).</p>${Pay.row('pack' + n, this.csMsg)}</div>`; }
-    else if (sel === 'deal_myth') det = `<div class="pf-det" style="--rc:${RARITY.mythical.color}"><h3>Mythical Equipment Bundle <i>Best deal</i></h3><p class="dim">Helmet, Armor, Gloves, Shoes, Ring and Necklace of the Inferno set.</p><p class="dim">Price: <b>${usdOf(MYTH_PESO_BUNDLE)}</b> (₱${MYTH_PESO_BUNDLE.toLocaleString()}). Pay with PayPal (worldwide, in dollars) or QR (Philippines, in pesos). It arrives in your Envelope (mail).</p><div class="st">${MYTH_BUNDLE.map(id => { const m = itemById(id); return `<span class="pos">${m.name}</span>`; }).join('')}</div>${Pay.row('deal_myth', this.csMsg)}</div>`;
+    if (sel && sel.startsWith('pack')) { const n = +sel.slice(4), b = coinBonus(n); det = `<div class="pf-det" style="--rc:#ffc93a"><img class="big" src="assets/ui/coins_${n}.png" alt="" draggable="false"><h3>${n.toLocaleString()} Coins <i>+${b.toLocaleString()} bonus</i></h3><div class="st"><span class="pos">You get ${(n + b).toLocaleString()} coins</span></div><p class="dim">Price: <b>${usdOf(n)}</b> (₱${n.toLocaleString()}). Every 500 coins bought adds 50 bonus coins. Pay with PayPal or card (in dollars). The coins arrive in your Envelope (mail).</p>${Pay.row('pack' + n, this.csMsg)}</div>`; }
+    else if (sel === 'deal_myth') det = `<div class="pf-det" style="--rc:${RARITY.mythical.color}"><h3>Mythical Equipment Bundle <i>Best deal</i></h3><p class="dim">Helmet, Armor, Gloves, Shoes, Ring and Necklace of the Inferno set.</p><p class="dim">Price: <b>${usdOf(MYTH_PESO_BUNDLE)}</b> (₱${MYTH_PESO_BUNDLE.toLocaleString()}). Pay with PayPal or card (in dollars). It arrives in your Envelope (mail).</p><div class="st">${MYTH_BUNDLE.map(id => { const m = itemById(id); return `<span class="pos">${m.name}</span>`; }).join('')}</div>${Pay.row('deal_myth', this.csMsg)}</div>`;
     else if (sel && itemById(sel) && itemById(sel).type === 'mat') { const it = itemById(sel); det = `<div class="pf-det" style="--rc:${it.col}"><img class="big" src="${it.img}" alt="" draggable="false"><h3>${it.name} <i>${it.tag}</i></h3><div class="st"><span class="pos">${it.line}</span></div><p class="dim">${it.desc}</p><p class="dim">You have <b>${Mats.get(it).toLocaleString()}</b>. Use it in the Forge (Forge anvil in Profile). Price: <b>${coinPrice(it).toLocaleString()} coins</b> each. You have <b>${Coins.get().toLocaleString()}</b> coins.</p><div class="row">${[1, 10, 100].map(n => `<button class="btn sm" data-takemat="${n}">Buy ×${n} (${(coinPrice(it) * n).toLocaleString()} coins)</button>`).join('')}</div>${this.csMsg ? `<p class="shopmsg">${this.csMsg}</p>` : ''}</div>`; }
     else if (sel && itemById(sel) && itemById(sel).rar === 'legendary') { const it = itemById(sel); det = `<div class="pf-det" style="--rc:${RARITY.legendary.color}"><img class="big" src="${it.img}" alt="" draggable="false"><h3>${it.name} <i>Legendary ${it.type}</i></h3><div class="st">${Profile.statText(it.stats)}</div><p class="dim">${it.desc}</p><p class="dim">You own <b>${Profile.copies(it.id)}</b>. Equip it in Profile. Price: <b>${coinPrice(it).toLocaleString()} coins</b>. You have <b>${Coins.get().toLocaleString()}</b> coins.</p>${take([it.id], 'Buy for ' + coinPrice(it).toLocaleString() + ' coins')}</div>`; }
-    else if (sel && itemById(sel)) { const it = itemById(sel); det = `<div class="pf-det" style="--rc:${RARITY.mythical.color}"><img class="cs-cardimg big" src="assets/cards/${it.id}${it.type === 'weapon' && this.csTier ? '_t' + this.csTier : ''}.png" alt="" draggable="false">${it.type === 'weapon' ? `<div class="cs-tiers">${[0, 1, 2, 3].map(t => `<img class="cs-cardimg${(this.csTier | 0) === t ? ' on' : ''}" data-tier="${t}" src="assets/cards/${it.id}${t ? '_t' + t : ''}.png" alt="" draggable="false">`).join('')}</div><p class="dim cs-tl">Looks: base, +10, +11, +12</p>` : ''}<h3>${it.name} <i>${RARITY[it.rar].name} ${it.type}</i></h3><div class="st">${Profile.statText(it.stats)}</div><p class="dim">${it.desc}</p><p class="dim">You own <b>${Profile.copies(it.id)}</b>. Equip it in Profile.</p>${mythUsd(it) ? `<p class="dim">Price: <b>$${mythUsd(it).toFixed(2)}</b>${pesoPrice(it) ? ' (₱' + pesoPrice(it).toLocaleString() + ')' : ''}. Pay with PayPal (worldwide, in dollars) or QR (Philippines, in pesos). It arrives in your Envelope (mail).</p>` : ''}${Pay.row(it.id, this.csMsg)}</div>`; }
+    else if (sel && itemById(sel)) { const it = itemById(sel); det = `<div class="pf-det" style="--rc:${RARITY.mythical.color}"><img class="cs-cardimg big" src="assets/cards/${it.id}${it.type === 'weapon' && this.csTier ? '_t' + this.csTier : ''}.png" alt="" draggable="false">${it.type === 'weapon' ? `<div class="cs-tiers">${[0, 1, 2, 3].map(t => `<img class="cs-cardimg${(this.csTier | 0) === t ? ' on' : ''}" data-tier="${t}" src="assets/cards/${it.id}${t ? '_t' + t : ''}.png" alt="" draggable="false">`).join('')}</div><p class="dim cs-tl">Looks: base, +10, +11, +12</p>` : ''}<h3>${it.name} <i>${RARITY[it.rar].name} ${it.type}</i></h3><div class="st">${Profile.statText(it.stats)}</div><p class="dim">${it.desc}</p><p class="dim">You own <b>${Profile.copies(it.id)}</b>. Equip it in Profile.</p>${mythUsd(it) ? `<p class="dim">Price: <b>$${mythUsd(it).toFixed(2)}</b>${pesoPrice(it) ? ' (₱' + pesoPrice(it).toLocaleString() + ')' : ''}. Pay with PayPal or card (in dollars). It arrives in your Envelope (mail).</p>` : ''}${Pay.row(it.id, this.csMsg)}</div>`; }
     root.innerHTML = `<div class="panel pf shop"><div class="pf-top shop-top">${Coins.badge()}${this.titleImg(false)}<button class="btn alt sm" id="bShopBack">Back</button></div>
       <div class="shop-body"><div class="cs-main">${rows}</div><div class="shop-det">${det}</div></div></div>`;
     $('bShopBack').onclick = () => { Snd.play('beep'); this.view = 'items'; this.render(); };
     root.querySelectorAll('[data-cs]').forEach(e => e.onclick = () => { if (e.parentNode._drag) return; this.csSel = e.dataset.cs; this.csMsg = ''; this.csTier = 0; Snd.play('pick'); this.renderCoin(); });
     const say = m => { this.csMsg = m; if (this.view === 'coin') this.renderCoin(); };
     root.querySelectorAll('[data-paypal]').forEach(b => b.onclick = () => { Snd.play('pick'); Pay.start(b.dataset.paypal, say, 'paypal'); });
-    root.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => { Snd.play('pick'); Pay.start(b.dataset.pay, say); });
     root.querySelectorAll('[data-payopen]').forEach(b => b.onclick = () => { Snd.play('pick'); if (!Pay.open()) say('Your app did not open it. Press "Copy link" and paste it in Chrome.'); });
     root.querySelectorAll('[data-paycopy]').forEach(b => b.onclick = () => { Snd.play('pick'); Pay.copy(say); });
     root.querySelectorAll('[data-paycheck]').forEach(b => b.onclick = () => { Snd.play('pick'); Pay.check(say, false); });
-    root.querySelectorAll('[data-takecoin]').forEach(b => b.onclick = () => { Snd.play('dud'); this.csMsg = 'Coin packs are paid with GCash, Maya or card and arrive in your Envelope (mail).'; this.renderCoin(); });   // (never gives coins directly any more)
+    root.querySelectorAll('[data-takecoin]').forEach(b => b.onclick = () => { Snd.play('dud'); this.csMsg = 'Coin packs are paid with PayPal or card and arrive in your Envelope (mail).'; this.renderCoin(); });   // (never gives coins directly any more)
     // Everything bought in the Coin Shop goes to the ENVELOPE first (claim it there). The coins are taken now; if the envelope cannot be written they come back.
     const toMail = (list, cost, okMsg) => {
       const OM = typeof window !== 'undefined' && window.OnlineShopMail;
@@ -1649,68 +1648,3 @@ const Forge = {
 })();
 console.log('forge.js loaded - Forge (3 stone slots with a quantity box) + amulets + guardian scroll');
 ;
-
-/* ===== SHOP ITEM WINDOW: no side description; tap an item (Shop + Coin Shop) and a big window shows it, fitted to the landscape screen ===== */
-;(() => {
-  if (typeof Shop === 'undefined' || Shop._itemWin) return; Shop._itemWin = true;
-  const css = document.createElement('style');
-  css.textContent = `
-#shop .panel.shop{position:relative}
-#shop .shop-body>.shop-det{display:none!important}
-#shop .shop-body>.pf-cells,#shop .shop-body>.cs-main{flex:1 1 auto!important;width:100%;min-width:0}
-#shop .iw{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.75)}
-#shop .iw-box{position:relative;width:94%;max-width:900px;box-sizing:border-box;padding:12px 16px;background:#24150b;border:3px solid var(--rc,#c8913a);border-radius:12px;box-shadow:0 10px 40px #000}
-#shop .iw .shop-det{display:block!important;width:auto!important;min-width:0!important;max-width:none!important;max-height:none!important;overflow:visible!important;flex:none!important;margin:0!important;padding:0!important}
-#shop .iw .pf-det{display:flex!important;flex-direction:row!important;gap:18px;align-items:center;background:none!important;border:0!important;box-shadow:none!important;margin:0!important;padding:0!important;max-height:none!important;overflow:visible!important;text-align:left}
-#shop .iw .pf-det::after,#shop .iw .pf-det::before{display:none!important}
-#shop .iw-l{flex:0 0 26%;text-align:center}
-#shop .iw-l img.big{width:100%!important;max-width:180px;height:auto!important;max-height:42vh;object-fit:contain;margin:0 auto!important;float:none!important}
-#shop .iw-l .cs-tiers{display:flex;justify-content:center;gap:4px;margin-top:6px}
-#shop .iw-l .cs-tiers img{width:23%!important;max-width:44px;height:auto!important}
-#shop .iw-r{flex:1 1 0;min-width:0}
-#shop .iw h3{font-size:22px!important;margin:0 84px 6px 0!important;text-align:left}
-#shop .iw .st{display:flex!important;flex-wrap:wrap;gap:2px 14px;font-size:16px!important;margin:0 0 6px!important;justify-content:flex-start}
-#shop .iw .st span{display:inline!important;width:auto!important}
-#shop .iw p{font-size:13px!important;line-height:1.3!important;margin:4px 0!important;text-align:left}
-#shop .iw .row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0!important;justify-content:flex-start}
-#shop .iw-x{position:absolute;top:8px;right:8px;z-index:2}`;
-  document.head.appendChild(css);
-  const key = () => Shop.view === 'coin' ? 'csSel' : 'sel';
-  const clear = () => { Shop.sel = Shop.csSel = null; Shop.msg = Shop.csMsg = ''; };
-  const fit = () => {                       // shrink the window only if it is taller than the screen, so nobody has to scroll
-    const w = document.querySelector('#shop .iw'), b = w && w.firstElementChild; if (!b) return;
-    b.style.zoom = 1; const room = w.clientHeight - 12, h = b.offsetHeight;
-    if (h > room && room > 0) b.style.zoom = room / h;
-  };
-  const show = () => {
-    const root = document.getElementById('shop'), panel = root && root.querySelector('.panel.shop'), det = panel && panel.querySelector('.shop-det'), d = det && det.querySelector('.pf-det');
-    if (!d || !Shop[key()]) return;
-    const l = document.createElement('div'), r = document.createElement('div'); l.className = 'iw-l'; r.className = 'iw-r';
-    [...d.childNodes].forEach(n => (n.matches && n.matches('img.big,.cs-tiers,.cs-tl') ? l : r).appendChild(n));
-    if (l.children.length) d.appendChild(l); d.appendChild(r);
-    const w = document.createElement('div'); w.className = 'iw';
-    w.innerHTML = '<div class="iw-box"><button class="btn alt sm iw-x">Close</button></div>';
-    const box = w.firstChild; box.style.setProperty('--rc', d.style.getPropertyValue('--rc') || '#c8913a');
-    box.appendChild(det); panel.appendChild(w);
-    const close = () => { clear(); Shop.render(); };
-    box.querySelector('.iw-x').onclick = () => { Snd.play('beep'); close(); };
-    w.onclick = e => { if (e.target === w) close(); };
-    d.querySelectorAll('img').forEach(i => i.addEventListener('load', fit));
-    fit(); requestAnimationFrame(fit);
-  };
-  const wrap = name => {
-    const old = Shop[name]; if (!old) return;
-    Shop[name] = function (...a) {          // keep the list where the player scrolled it, then open the window
-      const pos = () => [...document.querySelectorAll('#shop .cs-main,#shop .cs-row,#shop .shop-cells')];
-      const view = this.view, was = this._drawn === view ? pos().map(e => [e.scrollTop, e.scrollLeft]) : [];
-      const out = old.apply(this, a); this._drawn = view;
-      pos().forEach((e, i) => { if (was[i]) { e.scrollTop = was[i][0]; e.scrollLeft = was[i][1]; } });
-      if (!document.querySelector('#shop .iw')) show();
-      return out;
-    };
-  };
-  wrap('renderCoin'); wrap('render');
-  const open = Shop.open; if (open) Shop.open = function (...a) { clear(); this._drawn = null; return open.apply(this, a); };
-  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#bCoinShop,#bShopBack')) clear(); }, true);
-  addEventListener('resize', fit);
-})();
