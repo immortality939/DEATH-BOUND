@@ -802,8 +802,8 @@ class Terrain {
   // Past that far edge (where the picture ends) there is a solid wall. Other modes keep the open sea edge.
   solid(x, y) {
     x = x | 0; y = y | 0;
-    if (x < 0 || x >= this.W) { if (!this.eL) return false; const c = x < 0 ? -x - 1 : x - this.W; if (c >= EDGE_EXT) return true; if (y < 0) return false; if (y >= this.H) return !this.under; return (x < 0 ? this.eL : this.eR)[c * this.H + y] === 1; }
-    if (y < 0) return false; if (y >= this.H) return !this.under; return this.mask[y * this.W + x] === 1; }   // Adventure maps (they have .under): nothing is solid below the map, so a player who falls through a hole drops out and dies instead of standing on the bottom edge
+    if (x < 0 || x >= this.W) { if (!this.eL) return false; const c = x < 0 ? -x - 1 : x - this.W; if (c >= EDGE_EXT) return true; if (y < 0) return false; if (y >= this.H) return !(this.under || /^ar_/.test(this.map && this.map.id)); return (x < 0 ? this.eL : this.eR)[c * this.H + y] === 1; }
+    if (y < 0) return false; if (y >= this.H) return !(this.under || /^ar_/.test(this.map && this.map.id)); return this.mask[y * this.W + x] === 1; }   // Adventure maps (they have .under): nothing is solid below the map, so a player who falls through a hole drops out and dies instead of standing on the bottom edge
   generate() {
     const W = this.W, H = this.H, R = mulberry(this.seed * 7919 + 13), m = this.mask;
     const p1 = R() * 6.28, p2 = R() * 6.28, p3 = R() * 6.28, base = H * 0.56;
@@ -1156,7 +1156,7 @@ function updateWorm(w) {
   }
   // sea & world bounds
   const XB = (G.adv && G.terrain && G.terrain.eL) ? EDGE_EXT + 30 : 30;   // Adventure: the real ground drawn beside the map is walkable, so the death line is past its far end (the solid wall)
-  if ((w.y > WATER_Y + 16 || w.x < -XB || w.x > WORLD_W + XB) && w.state !== 'drown') {
+  if ((w.y > WATER_Y + (/^arena_/.test(G.theme) ? 4 : 16) || w.x < -XB || w.x > WORLD_W + XB) && w.state !== 'drown') {
     w.state = 'drown'; w.dt = 0; w.hp = 0;
     if (G.adv) { Snd.play('boom', .5); addFx('explosion_small', clamp(w.x, 0, WORLD_W), clamp(w.y, 0, WORLD_H - 20), 1.2); addPop(clamp(w.x, 40, WORLD_W - 40), clamp(w.y, 60, WORLD_H - 60) - 40, 'Fell off the map!', '#ffd0a0', 18); }   // Adventure: no sea
     else { Snd.play('splash'); addFx('splash', clamp(w.x, 0, WORLD_W), WATER_Y - 30, 1.2); addPop(w.x, WATER_Y - 40, 'Drowned!', '#bfe6ff', 18); }
@@ -2614,7 +2614,7 @@ function blitView(ctx, im, ox, oy, x0, y0, x1, y1) {
 function renderGame(ctx, W, H) {
   const t = G.frame, c = G.cam, z = (H / 600) * c.mul * (W < 700 ? .85 : 1);
   const EM = G.terrain && G.terrain.under ? EDGE_EXT - 20 : 120;   // Adventure: the camera can follow a robot onto the ground beside the map
-  let cx = clamp(c.x, W / 2 / z - EM, WORLD_W - W / 2 / z + EM), cy = clamp(c.y, H / 2 / z - 380, G.terrain && G.terrain.under ? WORLD_H - H / 2 / z - (c.shake || 0) / 2 / z : WORLD_H - H / 2 / z + 90);   // Adventure: the camera stops exactly at the bottom of the map (no copy of the ground below it)
+  let cx = clamp(c.x, W / 2 / z - EM, WORLD_W - W / 2 / z + EM), cy = clamp(c.y, H / 2 / z - 380, G.terrain && G.terrain.under ? WORLD_H - H / 2 / z - (c.shake || 0) / 2 / z : WORLD_H - H / 2 / z + (/^arena_/.test(G.theme) ? 0 : 90));   // Adventure: the camera stops exactly at the bottom of the map (no copy of the ground below it)
   if (W / z > WORLD_W + 240) cx = WORLD_W / 2; const sk = c.shake; const shx = (Math.random() - .5) * sk, shy = (Math.random() - .5) * sk;
   VIEW = { z, cx, cy, W, H };
   // PERFORMANCE: what the camera sees, in world px. Robots / shots / effects / particles that are FAR outside it are not drawn (the game still moves them every step, only the drawing is skipped).
